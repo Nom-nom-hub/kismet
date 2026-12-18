@@ -134,6 +134,6 @@ database schema, package boundaries and UI primitives are ready for it.
 - `og:image` social card is not generated.
 - Compose stack and Caddy/coturn/LiveKit configs have not been executed in a Docker environment.
 - `npm audit` not run as part of the checks; dependency review is planned before production.
-- `package-lock.json` exists in the local commit but is not yet in the GitHub repository (the
-  upload tool could not carry the 322 KB file). CI and the Dockerfiles therefore use
-  `npm install --no-audit --no-fund` instead of `npm ci` until the lockfile is added.
+- `package-lock.json` (322 KB) and `brand/logo-mark-1024.png` (72 KB) exist in the local commit
+  but are not yet in the GitHub repository (upload size limit). CI and the Dockerfiles therefore
+  use `npm install --no-audit --no-fund` instead of `npm ci` until the lockfile is added.
