@@ -8,17 +8,28 @@ Transport: **Socket.IO 4** attached to the same HTTP server as the API.
 - Limits: `maxHttpBufferSize` 64 KB, `pingInterval` 20 s, `pingTimeout` 15 s, `connectTimeout` 10 s
 - Namespaces (reserved): `/` (app), `/admin` (reserved for Phase 8)
 
-## Phase 1 status
+## Phase 2 status — authenticated transport, hello/presence only
 
-**Transport only.** The server accepts connections and logs connect/disconnect at debug level.
-**No client events are registered and no product data is accepted.** There is nothing to
-authorize yet, and nothing in the gateway can mutate state.
+The Socket.IO gateway now **authenticates the handshake from the `kismet_session` cookie**:
+the cookie value is hashed with SHA-256 and resolved against `sessions` (same lookup as HTTP).
+Missing, expired, revoked, idle-timeout or restricted sessions are rejected. The Socket.IO
+middleware answers `next(new Error('unauthorized'))`, so the client receives a
+`connect_error` with message `unauthorized` and never reaches the `connection` handler.
 
-> Security warning: connections are unauthenticated in Phase 1. Do not expose this gateway as
-> a feature until Phase 3 adds handshake authentication, event authorization and rate limits.
+No product events exist yet beyond an authenticated greeting and a presence check:
 
-Verified in Phase 1: Engine.IO v4 polling handshake (`GET /socket.io/?EIO=4&transport=polling`)
-returns the open packet with `sid`, `upgrades: ["websocket"]`, `pingInterval`, `pingTimeout`.
+| Direction       | Event           | Payload / ack                                                          | Notes                                                    |
+| --------------- | --------------- | ---------------------------------------------------------------------- | -------------------------------------------------------- |
+| server → client | `hello`         | `{ userId, username, serverTime }` (emitted on connect)                | Confirms who the server resolved from the session cookie |
+| client → server | `presence:ping` | optional payload ignored; ack `{ ok: true, online: true, serverTime }` | Cheap authenticated round-trip; does not mutate state    |
+
+Verified in Phase 2 by an API integration test that opens real Engine.IO v4 polling
+handshakes with `fetch`: without a cookie (or with an invalid one) the connect attempt is
+answered with `44{"message":"unauthorized"}`; with a valid session cookie the client
+receives the connect ack and the `hello` event carrying the member's username.
+
+`hello`/`presence:ping` are plain Socket.IO events; the enveloped event catalogue below is
+reserved for Phase 3 onwards.
 
 ## Wire contract (defined in `@kismet/realtime`, enforced from Phase 3)
 
@@ -109,6 +120,8 @@ socket.emit('rtc.offer', { event: 'rtc.offer', payload: { matchId, sdp } });
 ## Testing plan
 
 - Envelope validation unit tests exist (`@kismet/realtime`).
-- Phase 3 adds integration tests: unauthenticated handshake rejected; invalid envelope
-  rejected; events for channels the socket has not joined are rejected; rate limits enforced.
+- Phase 2 integration test: unauthenticated handshake rejected; valid session cookie receives
+  `hello` (`apps/api/src/__tests__/identity.test.ts`).
+- Phase 3 adds integration tests: invalid envelope rejected; events for channels the socket
+  has not joined are rejected; per-event rate limits enforced.
 - Phase 3/6 add browser-context tests with two peers for signaling + media negotiation.
