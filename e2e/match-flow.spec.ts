@@ -25,10 +25,18 @@ async function logIn(page: Page, email: string): Promise<void> {
   await page.locator('#login-password').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.waitForURL(/\/(onboarding)?$/);
-  if (new URL(page.url()).pathname === '/onboarding') {
-    await page.getByRole('button', { name: 'Finish setup' }).click();
-    await page.waitForURL(/\/u\//);
+  // Seeded demo members have a profile but still finish onboarding on first sign-in.
+  // The post-login redirect can land on `/` first, so retry until the home page is stable
+  // instead of relying on the URL at a single instant.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.waitForLoadState('networkidle');
+    if (new URL(page.url()).pathname === '/onboarding') {
+      await page.getByRole('button', { name: 'Finish setup' }).click();
+      await page.waitForURL(/\/u\//);
+    }
     await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    if (new URL(page.url()).pathname !== '/onboarding') break;
   }
   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
   await page.waitForSelector('html[data-signaling="connected"]', { state: 'attached' });
