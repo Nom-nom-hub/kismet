@@ -1,0 +1,14 @@
+{
+  "name": "@kismet/webrtc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WebRTC configuration primitives: ICE server resolution, relay policy defaults, TURN credential boundary.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

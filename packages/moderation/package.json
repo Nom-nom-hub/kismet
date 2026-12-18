@@ -1,0 +1,14 @@
+{
+  "name": "@kismet/moderation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Trust and safety taxonomy: report categories, priorities, restriction scopes (case workflows land in Phase 7).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  }
+}

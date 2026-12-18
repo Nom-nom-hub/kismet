@@ -1,0 +1,17 @@
+{
+  "name": "@kismet/messaging",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Messaging primitives: message body normalization and direct-conversation key derivation (DM delivery lands in Phase 5).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kismet/shared": "*"
+  }
+}
