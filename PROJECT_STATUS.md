@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-# Kismet — Project Status
+Last updated: 2026-12-18 · Version 0.8.0 · **Phase 8 — Admin console: implemented, pushed to main, CI green, screenshots captured**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -16,17 +16,24 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
   `npm run lint` (0 errors), `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
   The admin Vite dev server was checked to serve `/admin/` and deep SPA paths.
-- Pending at the time of writing: push of the Phase 8 tree to `main`, GitHub Actions CI
-  (format/lint/typecheck/test/build + Playwright including the new admin flow), and the
-  Phase 8 screenshot capture workflow. This snapshot is updated after those complete.
-- Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit room end on
-  admin room close (no LiveKit server), real SMTP/age provider (unchanged from Phase 7),
+- Pushed to `main`: Phase 8 code tree at `386cf5f5fd91352948b3e9c50bcd9c7c28f83917`
+  (`feat: Phase 8 admin console`), followed by screenshot/e2e fixes and screenshots.
+- GitHub Actions CI run `50292040595` on `088bb979f66210e31c9d575aec6bb9358c0c4afa` passed both
+  jobs: format/lint/typecheck/test/build (298 tests) and Playwright e2e (12 tests, including
+  `e2e/admin-flow.spec.ts`). The final docs/cleanup commit is checked by CI on `main`.
+- Screenshots: GitHub Actions run `50291561990` (`Phase 8 screenshots`) captured 16 PNGs
+  (1440×900 laptop screens plus 1920×1080 wide overview and case detail) and committed them
+  with `docs/screenshots/phase-8/README.md` at `bb40e02389b435ade3442951540957b00ef27d18`.
+- Temporary sync/screenshot/debug workflows and helper scripts were removed after use;
+  `ci.yml` is the only workflow kept on `main`.
+- Not run here: Chromium/Playwright locally (no local Chromium; run on CI), real LiveKit room
+  end on admin room close (no LiveKit server), real SMTP/age provider (unchanged from Phase 7),
   Docker Compose/TURN/multi-replica limits still apply.
 
 ## Phase 8 summary — admin console
 
-- **Separate admin app** — **State**: **Implemented; unit tests pass; browser flow and
-  screenshots pending CI**. `@kismet/admin` (`apps/admin`) is its own Vite entry at `/admin/`
+- **Separate admin app** — **State**: **Implemented; unit tests and CI browser flow pass;
+  screenshots captured**. `@kismet/admin` (`apps/admin`) is its own Vite entry at `/admin/`
   with a history router, staff sign-in, sidebar shell, skip link, loading/empty/error states,
   role-denied screen, and responsive layout for 1440px laptop through 1920px wide desktops.
   Uses existing `@kismet/ui` tokens/components and React Query; never linked from member nav.
@@ -66,8 +73,8 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - **Audit log viewer** — **State**: **Implemented + API tested**. Read-only table with actor,
   target, action (partial match), entity type and date range filters; actor username/role and
   JSON metadata; case writes now include `targetUserId` so target search finds them.
-- **Tests and tooling** — **State**: **Implemented; local unit/integration tests pass;
-  Playwright and screenshots pending CI**. `apps/api/src/__tests__/admin.test.ts` (8 tests:
+- **Tests and tooling** — **State**: **Implemented; unit/integration tests and CI Playwright pass;
+  screenshots captured**. `apps/api/src/__tests__/admin.test.ts` (8 tests:
   every route 401/403 matrix, separate cookies/CSRF, role-loss revocation, case workflow,
   appeal uphold/overturn, user detail, room close/event cancel, metrics/health, audit filters);
   admin app tests (7); database tests updated for 41 tables and 5 seeded users including
