@@ -1,12 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { createDatabasePool } from '@kismet/database';
 import { ROOT, startStack, stopStack } from './stack.js';
 
 /**
  * Captures the Phase 2 screens from the running local stack (embedded PostgreSQL,
  * API on :4000, web on :3000) at phone (390 x 844) and laptop (1440 x 900) sizes.
- * Screenshots are saved as PNG under docs/screenshots/phase-6/.
+ * Screenshots are saved as PNG under docs/screenshots/phase-7/.
  *
  * Run with `npm run screenshots` (needs a Chromium that Playwright can launch).
  */
@@ -15,7 +16,7 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1440, height: 900 },
 ] as const;
 
-const OUT_DIR = join(ROOT, 'docs/screenshots/phase-6');
+const OUT_DIR = join(ROOT, 'docs/screenshots/phase-7');
 const DEMO_EMAIL = 'mira@kismet.local';
 const DEMO_PASSWORD = 'kismet-demo-password';
 const NEW_PASSWORD = 'quiet-harbor-lantern-42';
@@ -149,7 +150,7 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
   await onboardingPage.close();
 }
 
-async function captureMemberScreens(context: BrowserContext, viewportName: string) {
+async function captureMemberScreens(context: BrowserContext, viewportName: string, dbUrl: string) {
   const page = await context.newPage();
   watch(page);
   await login(page, DEMO_EMAIL, DEMO_PASSWORD);
@@ -255,6 +256,61 @@ async function captureMemberScreens(context: BrowserContext, viewportName: strin
     await page.getByText(item.readyText).first().waitFor();
     await shot(page, viewportName, item.name);
   }
+
+  // Phase 7 trust and safety screens.
+  await page.goto('/u/kai');
+  await page.getByRole('heading', { name: 'Kai Sato' }).waitFor();
+  await page.getByRole('button', { name: 'Report' }).click();
+  await page.getByTestId('report-dialog').waitFor();
+  await page.getByTestId('report-category').selectOption('harassment');
+  await page
+    .getByTestId('report-note')
+    .fill('Sent repeated hostile messages after I asked them to stop.');
+  await shotElement(page, 'report-dialog', viewportName, 'safety-report-dialog');
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+
+  // Block the member from their profile, then show the blocked list in settings.
+  await page.getByRole('button', { name: 'Block' }).click();
+  await page.getByRole('button', { name: 'Unblock' }).waitFor();
+  await page.goto('/settings/safety');
+  await page.getByTestId('safety-centre').waitFor();
+  await page.getByTestId('blocked-kai').waitFor();
+  await shot(page, viewportName, 'settings-safety');
+  await shotElement(page, 'safety-blocked', viewportName, 'safety-blocked-list');
+
+  // Capture the honest unconfigured age-assurance state.
+  await shotElement(page, 'safety-age-assurance', viewportName, 'safety-age-assurance');
+
+  // Add a restriction fixture for Mira so the notice and appeal form are visible.
+  const pool = createDatabasePool({ connectionString: dbUrl, max: 2 });
+  try {
+    await pool.query('delete from account_restrictions where user_id = $1', [
+      '00000000-0000-4000-8000-000000000001',
+    ]);
+    await pool.query(
+      `insert into account_restrictions (user_id, type, scopes, reason, expires_at)
+       values ($1, 'feature_restriction', array['messaging'], $2, now() + interval '7 days')`,
+      [
+        '00000000-0000-4000-8000-000000000001',
+        'Feature limit while a report about repeated promotional posts is reviewed.',
+      ],
+    );
+  } finally {
+    await pool.end();
+  }
+  await page.goto('/safety');
+  await page.getByTestId('safety-centre').waitFor();
+  await page.getByTestId('safety-restriction-item').waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'safety-centre');
+
+  // Submit an appeal and capture its status.
+  await page
+    .getByTestId('appeal-reason')
+    .fill('I shared one film recommendation, not advertising. Please review this restriction.');
+  await page.getByTestId('appeal-submit').click();
+  await page.getByTestId('appeal-submitted').waitFor();
+  await shotElement(page, 'safety-appeals', viewportName, 'safety-appeal-status');
   await page.close();
 }
 
@@ -270,7 +326,7 @@ async function main(): Promise<void> {
       await guestContext.close();
 
       const memberContext = await newContext(browser, viewport);
-      await captureMemberScreens(memberContext, viewport.name);
+      await captureMemberScreens(memberContext, viewport.name, stack.embedded.connectionString);
       await memberContext.close();
     }
   } finally {

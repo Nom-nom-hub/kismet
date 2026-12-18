@@ -10,6 +10,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import {
+  ageAssuranceCheckStatusEnum,
+  appealStatusEnum,
   caseStatusEnum,
   moderationActionTypeEnum,
   moderationContextTypeEnum,
@@ -119,7 +121,7 @@ export const accountRestrictions = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     type: restrictionTypeEnum('type').notNull(),
-    /** For feature_restriction: matchmaking, messaging, rooms, discovery, events. */
+    /** For feature_restriction: matchmaking, messaging, calls, rooms, discovery, events. */
     scopes: text('scopes')
       .array()
       .notNull()
@@ -144,6 +146,67 @@ export const accountRestrictions = pgTable(
       'account_restrictions_expiry_after_start',
       sql`${t.expiresAt} is null or ${t.expiresAt} > ${t.startsAt}`,
     ),
+  ],
+);
+
+/**
+ * Appeals: a restricted or suspended member asks for a review. A moderator either
+ * upholds the restriction or overturns it and lifts the linked restriction.
+ */
+export const appeals = pgTable(
+  'appeals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    restrictionId: uuid('restriction_id').references(() => accountRestrictions.id, {
+      onDelete: 'set null',
+    }),
+    caseId: uuid('case_id').references(() => moderationCases.id, { onDelete: 'set null' }),
+    status: appealStatusEnum('status').notNull().default('submitted'),
+    reason: text('reason').notNull(),
+    decisionReason: text('decision_reason'),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('appeals_user_idx').on(t.userId, t.createdAt),
+    index('appeals_queue_idx').on(t.status, t.createdAt),
+    check('appeals_reason_length', sql`char_length(${t.reason}) between 10 and 2000`),
+    check(
+      'appeals_decision_reason_length',
+      sql`${t.decisionReason} is null or char_length(${t.decisionReason}) between 1 and 1000`,
+    ),
+  ],
+);
+
+/**
+ * Every age-assurance attempt is recorded. Only a configured provider can create
+ * a verified check; the unconfigured default never writes a verified row.
+ */
+export const ageAssuranceChecks = pgTable(
+  'age_assurance_checks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    status: ageAssuranceCheckStatusEnum('status').notNull(),
+    assuranceLevel: text('assurance_level'),
+    reference: text('reference'),
+    details: jsonb('details')
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('age_assurance_checks_user_idx').on(t.userId, t.createdAt),
+    check('age_assurance_checks_provider_length', sql`char_length(${t.provider}) between 1 and 64`),
   ],
 );
 

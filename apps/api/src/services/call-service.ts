@@ -1,9 +1,12 @@
 import { and, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Database } from '@kismet/database';
-import { accountRestrictions, calls, profiles, users } from '@kismet/database';
+import { accountRestrictions, blocks, calls, profiles, users } from '@kismet/database';
 import type { CallEndReason, CallPeerSummary } from '@kismet/realtime';
+import { ERROR_CODES } from '@kismet/shared';
 
 export type CallRow = typeof calls.$inferSelect;
+
+export type CallPermission = { ok: true } | { ok: false; code: string; message: string };
 
 /**
  * Persistence for 1:1 call records. No media, SDP or ICE candidates are stored here:
@@ -27,18 +30,35 @@ export function createCallService(db: Database) {
     return row ?? null;
   }
 
-  /** Returns the peer when the user can receive a call: active, not deleted, not restricted. */
-  async function findCallablePeer(userId: string): Promise<CallPeerSummary | null> {
-    const peer = await peerFor(userId);
-    if (!peer) return null;
+  async function activeRow(
+    userId: string,
+  ): Promise<{ status: string; deletedAt: Date | null } | null> {
     const [user] = await db
       .select({ status: users.status, deletedAt: users.deletedAt })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    if (!user || user.status !== 'active' || user.deletedAt) return null;
+    return user ?? null;
+  }
+
+  async function isBlockedEitherWay(a: string, b: string): Promise<boolean> {
+    const rows = await db
+      .select({ blockerId: blocks.blockerId })
+      .from(blocks)
+      .where(
+        or(
+          and(eq(blocks.blockerId, a), eq(blocks.blockedId, b)),
+          and(eq(blocks.blockerId, b), eq(blocks.blockedId, a)),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /** Feature restriction for calls, suspension or ban. Warnings never block calls. */
+  async function isCallRestricted(userId: string): Promise<boolean> {
     const now = new Date();
-    const restrictions = await db
+    const rows = await db
       .select({ id: accountRestrictions.id })
       .from(accountRestrictions)
       .where(
@@ -47,10 +67,67 @@ export function createCallService(db: Database) {
           isNull(accountRestrictions.liftedAt),
           lte(accountRestrictions.startsAt, now),
           or(isNull(accountRestrictions.expiresAt), gt(accountRestrictions.expiresAt, now)),
+          sql`${accountRestrictions.type}::text <> 'warning'`,
+          sql`(${accountRestrictions.type}::text in ('suspension', 'ban') or (${accountRestrictions.type}::text = 'feature_restriction' and (cardinality(${accountRestrictions.scopes}) = 0 or 'calls' = any(${accountRestrictions.scopes}))))`,
         ),
       )
       .limit(1);
-    return restrictions.length > 0 ? null : peer;
+    return rows.length > 0;
+  }
+
+  /** Returns the peer when the user can receive a call: active, not deleted, not call-restricted. */
+  async function findCallablePeer(userId: string): Promise<CallPeerSummary | null> {
+    const [user] = await Promise.all([activeRow(userId)]).then(([row]) => [row]);
+    if (!user || user.status !== 'active' || user.deletedAt) return null;
+    if (await isCallRestricted(userId)) return null;
+    return peerFor(userId);
+  }
+
+  async function canCall(callerId: string, calleeId: string): Promise<CallPermission> {
+    if (callerId === calleeId) {
+      return {
+        ok: false,
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'You cannot call yourself.',
+      };
+    }
+    const [caller, callee] = await Promise.all([activeRow(callerId), activeRow(calleeId)]);
+    if (!caller || caller.status !== 'active' || caller.deletedAt) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Your account cannot make calls right now.',
+      };
+    }
+    if (!callee || callee.status !== 'active' || callee.deletedAt) {
+      return {
+        ok: false,
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'That member cannot take calls right now.',
+      };
+    }
+    if (await isBlockedEitherWay(callerId, calleeId)) {
+      return {
+        ok: false,
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'You cannot call this member because one of you blocked the other.',
+      };
+    }
+    if (await isCallRestricted(callerId)) {
+      return {
+        ok: false,
+        code: ERROR_CODES.ACCOUNT_RESTRICTED,
+        message: 'Your account has a restriction that blocks calls.',
+      };
+    }
+    if (await isCallRestricted(calleeId)) {
+      return {
+        ok: false,
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'That member cannot take calls right now.',
+      };
+    }
+    return { ok: true };
   }
 
   async function findActiveForUser(userId: string): Promise<CallRow[]> {
@@ -64,6 +141,9 @@ export function createCallService(db: Database) {
   return {
     peerFor,
     findCallablePeer,
+    isBlockedEitherWay,
+    isCallRestricted,
+    canCall,
     findActiveForUser,
 
     async getCall(callId: string): Promise<CallRow | null> {
@@ -80,8 +160,18 @@ export function createCallService(db: Database) {
       return row ?? null;
     },
 
-    /** Inserts a ringing call. Throws `CALL_BUSY` when a unique active-call index blocks it. */
+    /** Inserts a ringing call. Enforces blocks and call restrictions before insert. */
     async createCall(callerId: string, calleeId: string): Promise<CallRow> {
+      const permission = await canCall(callerId, calleeId);
+      if (!permission.ok) {
+        const forbidden = new Error(
+          permission.code === ERROR_CODES.ACCOUNT_RESTRICTED
+            ? 'CALL_RESTRICTED'
+            : permission.message,
+        );
+        forbidden.name = 'CallForbiddenError';
+        throw forbidden;
+      }
       try {
         const [row] = await db
           .insert(calls)
@@ -122,26 +212,29 @@ export function createCallService(db: Database) {
     },
 
     async endActiveCallsForUser(userId: string, reason: CallEndReason): Promise<CallRow[]> {
-      const active = await findActiveForUser(userId);
-      const ended: CallRow[] = [];
-      for (const call of active) {
-        const row = await db
-          .update(calls)
-          .set({ status: 'ended', endedAt: new Date(), endedReason: reason })
-          .where(and(eq(calls.id, call.id), ACTIVE))
-          .returning()
-          .then((rows) => rows[0] ?? null);
-        if (row) ended.push(row);
-      }
-      return ended;
+      return db
+        .update(calls)
+        .set({ status: 'ended', endedAt: new Date(), endedReason: reason })
+        .where(and(ACTIVE, or(eq(calls.callerId, userId), eq(calls.calleeId, userId))))
+        .returning();
     },
 
     async endActiveCallsForUsers(userIds: string[], reason: CallEndReason): Promise<CallRow[]> {
-      const ended: CallRow[] = [];
-      for (const userId of userIds) {
-        ended.push(...(await this.endActiveCallsForUser(userId, reason)));
-      }
-      return ended;
+      if (userIds.length === 0) return [];
+      return db
+        .update(calls)
+        .set({ status: 'ended', endedAt: new Date(), endedReason: reason })
+        .where(
+          and(
+            ACTIVE,
+            or(
+              ...userIds.map((userId) =>
+                or(eq(calls.callerId, userId), eq(calls.calleeId, userId)),
+              ),
+            ),
+          ),
+        )
+        .returning();
     },
   };
 }

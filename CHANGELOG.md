@@ -4,6 +4,52 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.7.0] — 2026-12-18 — Phase 7: Trust and safety
+
+### Added
+
+- **Age assurance adapter:** `AgeAssuranceProvider` interface with an honest unconfigured
+  `none` default that never fakes verification, a production-blocked deterministic `test`
+  adapter, self-declared 18+ birthday, `age_assurance_checks` records, audit per check and no
+  automated video/audio age detection. Member safety centre shows the honest unconfigured state.
+- **Blocks and reports:** block/unblock from profile, call, room, event, discovery, DM and
+  settings; blocks enforced across discovery, matching, calls, DMs, room join/invite/chat and
+  friends. Report dialog for profiles, discovery users, messages, rooms, events and calls with
+  categories and optional note; each report creates a moderation case with minimal
+  non-media evidence references.
+- **Moderation cases:** moderator-only queue, case detail with evidence/notes/actions,
+  assignment, enforced audited lifecycle transitions (`CASE_TRANSITIONS`), notes, enforcement
+  and restriction lift endpoints (`/api/v1/moderation/*`). Admin UI arrives in Phase 8.
+- **Appeals:** restricted/suspended/banned members submit appeals and see status; moderators
+  uphold or overturn with a reason; overturn lifts the linked restriction and restores access.
+- **Restrictions and enforcement:** warning, scoped feature restriction
+  (matchmaking/messaging/calls/rooms/discovery/events), suspension and ban with reason,
+  expiry, lift and audit; enforced in auth/session and realtime paths (matchmaking, calls, DMs,
+  rooms, discovery). Members see active restrictions and expiry in the shell banner and safety
+  centre.
+- **Audit logs:** append-only application audit writes for reports, cases, notes, transitions,
+  enforcement, restriction lifts, appeals, blocks and sensitive account actions, readable via
+  moderator-only endpoint.
+- **Web:** `/safety` and `/settings/safety` safety centre (restriction notice, age-assurance
+  gate, blocked users, appeals form/status, report history), shared report dialog wired into
+  profile, discovery, call, room and event surfaces, restriction banner and Safety navigation.
+- **Tests:** `apps/api/src/__tests__/safety.test.ts` (7 integration tests on embedded
+  PostgreSQL: report→case, transitions, notes, message report, block enforcement, restriction
+  enforcement on match/call/DM/room/discovery, appeal uphold/overturn, suspension login +
+  denial, audit logs, age assurance unconfigured/test adapters); Playwright
+  `e2e/safety-flow.spec.ts`; database migration count updated to 40 tables. 285 tests total.
+- **Docs:** ADR-0016, updated TRUST_AND_SAFETY.md, API.md, TESTING.md, PROJECT_STATUS.md,
+  CHANGELOG.md and `docs/screenshots/phase-7/README.md`.
+
+### Changed
+
+- Suspended, banned and restricted members can keep an HTTP session (and sign in) to read the
+  restriction notice and appeal; realtime sessions still close on suspension/ban and feature
+  paths deny access. Identity test expectations updated.
+- Migration `0006_safety_phase7.sql` adds `appeals` and `age_assurance_checks` with
+  `appeal_status` and `age_assurance_check_status` enums.
+- Restriction scopes add `calls`.
+
 ## [0.6.0] — 2026-12-18 — Phase 6: Communities, group video rooms, events and invites
 
 ### Added

@@ -392,3 +392,36 @@ system and are delivered over `notification:new` like earlier phases.
 
 Phase 6 integration tests: `apps/api/src/__tests__/rooms.test.ts` and
 `apps/api/src/__tests__/livekit.test.ts`.
+
+## Phase 7 — trust and safety
+
+All endpoints use the shared success/error envelopes, session cookie + CSRF for mutations,
+`parseOrThrow` validation and server-side authorization. Moderator endpoints require role
+`moderator`, `admin` or `super_admin` (403 otherwise).
+
+| Method  | Path                                       | Notes                                                                                                                                                                                                                                         |
+| ------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/api/v1/me/safety`                        | Own active/expired restrictions (with reason and expiry), appeals, age-assurance overview and recent reports                                                                                                                                  |
+| `POST`  | `/api/v1/reports`                          | Create a report and a linked moderation case: `category`, `reportedUserId`, `contextType` (`video_match`/`message`/`profile`/`room`/`event`/`community`/`other`), `contextId`, optional `description`; returns `{ reportId, caseId, status }` |
+| `GET`   | `/api/v1/me/age-assurance`                 | Age-assurance status, provider configured/mode/notice, date of birth and recent checks                                                                                                                                                        |
+| `POST`  | `/api/v1/me/age-assurance/birthday`        | Self-declared 18+ `dateOfBirth` (`YYYY-MM-DD`); never marks provider verified                                                                                                                                                                 |
+| `POST`  | `/api/v1/me/age-assurance/start`           | `{ consent: true }`; unconfigured provider returns `{ configured: false, status: 'unconfigured' }`; test adapter returns `verified` and records a check                                                                                       |
+| `GET`   | `/api/v1/appeals/mine`                     | Own appeals with status and decision reason                                                                                                                                                                                                   |
+| `POST`  | `/api/v1/appeals`                          | `{ reason (10–2000), restrictionId? }`; allowed for active non-warning restriction or suspended account; one open appeal per restriction                                                                                                      |
+| `GET`   | `/api/v1/moderation/cases`                 | Moderator queue (`status?`, `priority?`, `limit?`) with report count, categories and open appeals                                                                                                                                             |
+| `GET`   | `/api/v1/moderation/cases/:id`             | Case detail with evidence references, notes, actions, restrictions and appeals                                                                                                                                                                |
+| `POST`  | `/api/v1/moderation/cases/:id/assign`      | Assign self or `{ moderatorId }` (must be a moderator)                                                                                                                                                                                        |
+| `POST`  | `/api/v1/moderation/cases/:id/notes`       | `{ note }` → moderation action `note`                                                                                                                                                                                                         |
+| `PATCH` | `/api/v1/moderation/cases/:id`             | Enforced transition `{ status, resolution? }`; closing requires a resolution; invalid transitions return 409                                                                                                                                  |
+| `POST`  | `/api/v1/moderation/cases/:id/enforce`     | `{ type, scopes?, reason, notes?, expiresAt? }`; creates action + restriction (except warning), moves case to `actioned`, notifies subject                                                                                                    |
+| `POST`  | `/api/v1/moderation/restrictions/:id/lift` | `{ reason }`; lifts restriction, logs action and audit, notifies subject                                                                                                                                                                      |
+| `GET`   | `/api/v1/moderation/appeals`               | Appeal queue (`status?`, `limit?`)                                                                                                                                                                                                            |
+| `POST`  | `/api/v1/moderation/appeals/:id/decide`    | `{ decision: 'uphold'                                                                                                                                                                                                                         | 'overturn', reason }`; overturn lifts the linked restriction and restores access |
+| `GET`   | `/api/v1/moderation/audit-logs`            | Append-only audit trail (`action?`, `entityType?`, `limit?`) with actor, role, action, entity, metadata and timestamp                                                                                                                         |
+
+Existing endpoints with Phase 7 changes: `POST /api/v1/messages/:id/report` now creates a
+moderation case through the trust service. Blocks (`POST/GET /api/v1/blocks`,
+`DELETE /api/v1/blocks/:userId`) remain the source of block state and are enforced on call
+signaling (`call.invite`/`call.accept`), discovery, DMs, rooms and matchmaking.
+
+Phase 7 integration tests: `apps/api/src/__tests__/safety.test.ts`.

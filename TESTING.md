@@ -260,3 +260,34 @@ Not run / requires external setup:
   the sandbox). The Compose `livekit` profile is provided but was not started here. See
   [GROUP_VIDEO.md](docs/GROUP_VIDEO.md).
 - Docker Compose stack validation (`docker compose config`).
+
+## Phase 7 — trust and safety
+
+Local sandbox checks (run and passing): `npm run format`, `npm run lint` (0 errors), `npm run
+typecheck`, `npm run test` (**285 tests** across the workspace), `npm run build`.
+
+- `apps/api/src/__tests__/safety.test.ts` — **7 integration tests** on real embedded
+  PostgreSQL: report → moderation case with evidence refs, notes, assignment, enforced
+  lifecycle transitions (including close needing resolution and closed terminal), message
+  report through the trust service, block enforcement on discovery/DM/room/call, feature
+  restriction enforcement on messaging/discovery/rooms/calls/matchmaking, appeal
+  uphold/overturn restoring access, suspension login + feature denial, audit log writes and
+  moderator-only access, honest unconfigured age assurance, 18+ birthday validation, production
+  rejection of the test adapter and test-adapter check recording.
+- `apps/api/src/__tests__/identity.test.ts` — updated restriction expectations: suspended and
+  banned accounts keep HTTP access to the safety centre and login.
+- `@kismet/database` — migration count updated to **40 tables** (`0006_safety_phase7.sql`
+  adds `appeals` and `age_assurance_checks`).
+- `e2e/safety-flow.spec.ts` — Playwright browser flow (run on CI only): report from a
+  profile, blocked list in settings, discovery exclusion after block, restriction banner and
+  appeal submission for a restricted member. It inserts a throwaway restriction fixture into
+  `test-results/e2e-db-url.txt` (gitignored).
+- `npm run screenshots` writes Phase 7 screens to `docs/screenshots/phase-7/` at 390×844 and
+  1440×900 on CI.
+
+Not run / requires external setup:
+
+- Real age-assurance provider (no provider configured; `AGE_ASSURANCE_PROVIDER=none` is the
+  honest default; the test adapter is covered by integration tests).
+- Moderator/admin UI (Phase 8; moderator API covered by integration tests).
+- Local Chromium/Playwright (runs on GitHub Actions).

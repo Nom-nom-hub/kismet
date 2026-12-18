@@ -1,6 +1,6 @@
 /**
  * Trust & Safety taxonomy shared by reporting UI, the API and the admin app.
- * Case workflows, queues and enforcement land in Phase 7.
+ * Includes case lifecycle transitions, appeals and restriction enforcement scopes.
  */
 export const REPORT_CATEGORIES = [
   {
@@ -69,6 +69,7 @@ export type RestrictionType = (typeof RESTRICTION_TYPES)[number];
 export const RESTRICTION_SCOPES = [
   'matchmaking',
   'messaging',
+  'calls',
   'rooms',
   'discovery',
   'events',
@@ -109,6 +110,49 @@ export const CONTEXT_TYPES = [
   'other',
 ] as const;
 export type ModerationContextType = (typeof CONTEXT_TYPES)[number];
+
+export const CASE_STATUSES = [
+  'open',
+  'triaged',
+  'investigating',
+  'actioned',
+  'closed',
+  'escalated',
+] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
+
+/** Enforced moderation case lifecycle. Closed is terminal. */
+export const CASE_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
+  open: ['triaged', 'investigating', 'actioned', 'escalated', 'closed'],
+  triaged: ['investigating', 'actioned', 'escalated', 'closed'],
+  investigating: ['actioned', 'escalated', 'closed'],
+  escalated: ['investigating', 'actioned', 'closed'],
+  actioned: ['closed'],
+  closed: [],
+};
+
+export function canTransitionCase(from: CaseStatus, to: CaseStatus): boolean {
+  return CASE_TRANSITIONS[from].includes(to);
+}
+
+export const APPEAL_STATUSES = [
+  'submitted',
+  'under_review',
+  'upheld',
+  'overturned',
+  'withdrawn',
+] as const;
+export type AppealStatus = (typeof APPEAL_STATUSES)[number];
+
+export const APPEAL_DECISIONS = ['uphold', 'overturn'] as const;
+export type AppealDecision = (typeof APPEAL_DECISIONS)[number];
+
+export const RESTRICTION_ACTION_BY_TYPE: Record<RestrictionType, ModerationActionType> = {
+  warning: 'warn',
+  feature_restriction: 'restrict',
+  suspension: 'suspend',
+  ban: 'ban',
+};
 
 export function isReportCategory(value: string): value is ReportCategory {
   return REPORT_CATEGORY_IDS.includes(value as ReportCategory);

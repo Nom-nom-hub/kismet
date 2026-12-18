@@ -369,7 +369,11 @@ export function createAuthService(
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 'Email or password is incorrect.');
       }
 
-      if (user.status === 'suspended' || user.status === 'deactivated') {
+      if (
+        user.status === 'deactivated' ||
+        user.status === 'deleted' ||
+        user.status === 'pending_deletion'
+      ) {
         await writeAudit(db, {
           actorId: user.id,
           actorRole: user.role,
@@ -380,27 +384,26 @@ export function createAuthService(
           userAgent: meta.userAgent,
           metadata: { reason: user.status },
         });
-        throw new AppError(ERROR_CODES.ACCOUNT_SUSPENDED, 'This account is suspended.');
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 'Email or password is incorrect.');
       }
-      if (user.status !== 'active' || user.deletedAt) {
+      if (user.deletedAt) {
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 'Email or password is incorrect.');
       }
 
+      // Restricted, suspended and banned members may still sign in so they can see their
+      // restriction notice and submit an appeal. Feature paths enforce the restriction.
       const restriction = await activeRestriction(user.id);
-      if (restriction) {
+      if (restriction || user.status === 'suspended') {
         await writeAudit(db, {
           actorId: user.id,
           actorRole: user.role,
-          action: 'auth.login_blocked',
+          action: 'auth.login_restricted',
           entityType: 'user',
           entityId: user.id,
           ipHash: meta.ipHash,
           userAgent: meta.userAgent,
-          metadata: { reason: restriction },
+          metadata: { restriction: restriction ?? 'suspended', status: user.status },
         });
-        throw restriction === 'ban'
-          ? new AppError(ERROR_CODES.ACCOUNT_BANNED, 'This account is banned.')
-          : new AppError(ERROR_CODES.ACCOUNT_SUSPENDED, 'This account is suspended.');
       }
 
       if (!user.emailVerifiedAt) {
@@ -651,21 +654,20 @@ export function createAuthService(
           .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)));
         return null;
       }
-      if (user.status !== 'active' || user.deletedAt) {
+      if (
+        user.deletedAt ||
+        user.status === 'deactivated' ||
+        user.status === 'deleted' ||
+        user.status === 'pending_deletion'
+      ) {
         await db
           .update(sessions)
           .set({ revokedAt: now, revokeReason: 'account_status' })
           .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)));
         return null;
       }
-      const restriction = await activeRestriction(user.id);
-      if (restriction) {
-        await db
-          .update(sessions)
-          .set({ revokedAt: now, revokeReason: `account_${restriction}` })
-          .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)));
-        return null;
-      }
+      // Suspended, banned and restricted members keep a session so they can open the
+      // safety centre and appeal. Every feature path checks restrictions separately.
       if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
         await db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, session.id));
         await db.update(users).set({ lastActiveAt: now }).where(eq(users.id, user.id));
@@ -690,7 +692,16 @@ export function createAuthService(
       if (session.revokedAt) return false;
       if (session.expiresAt.getTime() <= now) return false;
       if (session.lastSeenAt.getTime() + idleTimeoutMs <= now) return false;
-      if (user.status !== 'active' || user.deletedAt) return false;
+      if (
+        user.deletedAt ||
+        user.status === 'deactivated' ||
+        user.status === 'deleted' ||
+        user.status === 'pending_deletion'
+      ) {
+        return false;
+      }
+      // Realtime sessions are closed while a suspension or ban is active; the member
+      // can still sign in over HTTP to read the notice and appeal.
       const restriction = await activeRestriction(user.id);
       return restriction === null;
     },

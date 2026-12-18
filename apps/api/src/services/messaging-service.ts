@@ -2,14 +2,13 @@ import { and, eq, sql } from 'drizzle-orm';
 import { ERROR_CODES, LIMITS, PAGINATION } from '@kismet/shared';
 import { MESSAGE_SERVER_EVENTS, type SignalingError } from '@kismet/realtime';
 import { directConversationKey, normalizeMessageBody } from '@kismet/messaging';
-import { defaultPriorityForCategory, type ReportCategory } from '@kismet/moderation';
+import type { ReportCategory } from '@kismet/moderation';
 import {
   conversationParticipants,
   conversations,
   messageReactions,
   messages,
   profiles,
-  reports,
   userPreferences,
   type Database,
 } from '@kismet/database';
@@ -19,6 +18,7 @@ import type { RealtimeBus } from '../realtime-bus.js';
 import { writeAudit } from './audit.js';
 import type { NotificationService } from './notification-service.js';
 import type { SocialService } from './social-service.js';
+import type { TrustService } from './trust-service.js';
 import type {
   ConversationListResponse,
   ConversationSummary,
@@ -97,6 +97,7 @@ export interface MessagingServiceDeps {
   hub: RealtimeBus;
   social: SocialService;
   notifications: NotificationService;
+  trust?: Pick<TrustService, 'createReport'>;
   rateLimits?: { sendsPerWindow: number; sendsWindowMs: number };
 }
 
@@ -772,7 +773,7 @@ export function createMessagingService(deps: MessagingServiceDeps) {
       messageId: string,
       input: { category: ReportCategory; description?: string },
       meta?: RequestMeta,
-    ): Promise<{ reported: true }> {
+    ): Promise<{ reported: true; reportId?: string; caseId?: string }> {
       const row = await fetchMessageRow(messageId);
       if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 'Message not found.');
       await assertParticipant(row.conversationId, meId);
@@ -789,16 +790,21 @@ export function createMessagingService(deps: MessagingServiceDeps) {
           [{ path: 'description', message: 'Tell us what happened (at least 10 characters)' }],
         );
       }
-      await db.insert(reports).values({
-        reporterId: meId,
-        reportedUserId: row.senderId,
-        category: input.category,
-        description: input.description ?? null,
-        priority: defaultPriorityForCategory(input.category),
-        contextType: 'message',
-        contextId: row.id,
-        contextSnapshot: { conversationId: row.conversationId, messageId: row.id },
-      });
+      if (!deps.trust) throw new Error('Trust service is required to report messages');
+      const result = await deps.trust.createReport(
+        meId,
+        {
+          category: input.category,
+          reportedUserId: row.senderId,
+          contextType: 'message',
+          contextId: row.id,
+          ...(input.description ? { description: input.description } : {}),
+        },
+        {
+          ipHash: meta?.ipHash ?? null,
+          userAgent: meta?.userAgent ?? null,
+        },
+      );
       await audit(
         meId,
         'message.report',
@@ -807,10 +813,12 @@ export function createMessagingService(deps: MessagingServiceDeps) {
         {
           category: input.category,
           reportedUserId: row.senderId,
+          reportId: result.reportId,
+          caseId: result.caseId,
         },
         meta,
       );
-      return { reported: true };
+      return { reported: true, reportId: result.reportId, caseId: result.caseId };
     },
 
     async blockFromConversation(

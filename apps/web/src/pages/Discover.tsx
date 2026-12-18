@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe2, MessageSquare, Search, UserPlus, Users } from 'lucide-react';
+import { Flag, Globe2, MessageSquare, Search, ShieldBan, UserPlus, Users } from 'lucide-react';
 import type {
   ConversationSummary,
   DiscoveryMetaResponse,
@@ -22,6 +22,7 @@ import {
   useToast,
 } from '@kismet/ui';
 import { apiRequest, isApiError } from '../lib/api';
+import { SafetyReportDialog } from '../components/SafetyReportDialog';
 
 const LANGUAGES: Array<[string, string]> = [
   ['en', 'English'],
@@ -55,6 +56,11 @@ export function Discover() {
   const [timezone, setTimezone] = useState('');
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<{
+    id: string;
+    displayName: string;
+    username: string;
+  } | null>(null);
 
   const metaQuery = useQuery({
     queryKey: ['discover-meta'],
@@ -110,6 +116,28 @@ export function Discover() {
     onError: (error) => {
       toast({
         title: 'Could not open conversation',
+        description: isApiError(error) ? error.message : 'Try again.',
+        variant: 'danger',
+      });
+    },
+  });
+
+  const blockMutation = useMutation({
+    mutationFn: (userId: string) =>
+      apiRequest('/api/v1/blocks', { method: 'POST', body: { userId } }),
+    onSuccess: () => {
+      toast({
+        title: 'Member blocked',
+        description: 'They can no longer match, call, message or invite you.',
+        variant: 'success',
+      });
+      void queryClient.invalidateQueries({ queryKey: ['discover-people'] });
+      void queryClient.invalidateQueries({ queryKey: ['blocks'] });
+      void queryClient.invalidateQueries({ queryKey: ['safety-overview'] });
+    },
+    onError: (error) => {
+      toast({
+        title: 'Could not block member',
         description: isApiError(error) ? error.message : 'Try again.',
         variant: 'danger',
       });
@@ -373,6 +401,31 @@ export function Discover() {
                       ) : (
                         <Badge tone="neutral">Request sent</Badge>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        leftIcon={<Flag className="size-3.5" aria-hidden="true" />}
+                        onClick={() =>
+                          setReportTarget({
+                            id: person.id,
+                            displayName: person.displayName,
+                            username: person.username,
+                          })
+                        }
+                        data-testid={`discover-report-${person.username}`}
+                      >
+                        Report
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={blockMutation.isPending}
+                        leftIcon={<ShieldBan className="size-3.5" aria-hidden="true" />}
+                        onClick={() => blockMutation.mutate(person.id)}
+                        data-testid={`discover-block-${person.username}`}
+                      >
+                        Block
+                      </Button>
                     </div>
                   </Panel>
                 </li>
@@ -392,6 +445,18 @@ export function Discover() {
           </>
         )}
       </div>
+      {reportTarget ? (
+        <SafetyReportDialog
+          open={Boolean(reportTarget)}
+          onOpenChange={(open) => {
+            if (!open) setReportTarget(null);
+          }}
+          reportedUserId={reportTarget.id}
+          reportedName={reportTarget.displayName}
+          contextType="profile"
+          contextId={reportTarget.id}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -108,6 +108,11 @@ export async function startStack(): Promise<LocalStack> {
   await waitFor('http://127.0.0.1:4000/healthz', 'API');
   await waitFor('http://localhost:3000/', 'Web app');
 
+  // Lets browser tests seed safety fixtures (for example a restriction to appeal) in the
+  // same throwaway database. The file is inside gitignored test-results/ and removed on stop.
+  mkdirSync(join(ROOT, 'test-results'), { recursive: true });
+  writeFileSync(join(ROOT, 'test-results/e2e-db-url.txt'), embedded.connectionString);
+
   return { embedded, children, uploadDir };
 }
 
@@ -116,10 +121,15 @@ export async function stopStack(stack: LocalStack): Promise<void> {
     try {
       child.kill('SIGTERM');
     } catch {
-      // Child process may already have exited.
+      // Process may already have exited.
     }
   }
   await new Promise((resolve) => setTimeout(resolve, 500));
+  try {
+    rmSync(join(ROOT, 'test-results/e2e-db-url.txt'), { force: true });
+  } catch {
+    // Fixture file cleanup is best effort.
+  }
   try {
     await stack.embedded.stop();
   } catch {

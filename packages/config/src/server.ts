@@ -92,7 +92,11 @@ const baseServerConfigSchema = z.object({
   /** Lead time for event reminder notifications (minutes). */
   EVENT_REMINDER_LEAD_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
-  AGE_ASSURANCE_PROVIDER: z.enum(['none']).default('none'),
+  /**
+   * Age assurance adapter. `none` is the honest default: no check is configured and
+   * the app never claims verification. `test` is a deterministic dev/test adapter only.
+   */
+  AGE_ASSURANCE_PROVIDER: z.enum(['none', 'test']).default('none'),
 
   /** Public URL of the member web app. Used to build links in verification and reset emails. */
   APP_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
@@ -152,6 +156,13 @@ export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ct
         message: 'TURN_STATIC_AUTH_SECRET must be at least 16 characters',
       });
     }
+  }
+  if (config.NODE_ENV === 'production' && config.AGE_ASSURANCE_PROVIDER === 'test') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['AGE_ASSURANCE_PROVIDER'],
+      message: 'The test age-assurance adapter is not allowed in production',
+    });
   }
   if (config.EMAIL_TRANSPORT === 'smtp' && !config.EMAIL_SMTP_URL) {
     ctx.addIssue({

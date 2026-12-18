@@ -127,6 +127,20 @@ export const moderationActionTypeEnum = pgEnum('moderation_action_type', [
   'note',
 ]);
 
+export const appealStatusEnum = pgEnum('appeal_status', [
+  'submitted',
+  'under_review',
+  'upheld',
+  'overturned',
+  'withdrawn',
+]);
+
+export const ageAssuranceCheckStatusEnum = pgEnum('age_assurance_check_status', [
+  'pending',
+  'verified',
+  'failed',
+]);
+
 export const restrictionTypeEnum = pgEnum('restriction_type', [
   'warning',
   'feature_restriction',

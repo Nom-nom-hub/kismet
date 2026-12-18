@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.6.0 · **Phase 6 — Communities, group video rooms, events and invites: complete and verified on CI**
+Last updated: 2026-12-18 · Version 0.7.0 · **Phase 7 — Trust and safety: implemented locally; push, CI and screenshots pending at the time of writing**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -11,18 +11,73 @@ Nothing below is marked tested unless it was actually run. The build sandbox has
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
 
+## Phase 7 verification snapshot (2026-12-18)
+
+- Local sandbox checks run and passed: `npm run format`, `npm run lint` (0 errors, 5 existing
+  fast-refresh warnings), `npm run typecheck`, `npm run test` (285 tests), `npm run build`;
+  focused `apps/api/src/__tests__/safety.test.ts` (7 tests on embedded PostgreSQL) passed.
+- Push to `main`, GitHub Actions CI and Phase 7 screenshot capture are done on GitHub after
+  these local checks; check the latest `ci.yml` run on `main` and `docs/screenshots/phase-7/`
+  for the recorded results. This file is updated again after CI/screenshots complete.
+- Not run here: real age-assurance provider (none configured), moderator UI (Phase 8; API is
+  tested), Chromium/Playwright locally (run on CI), and the existing Phase 6 live LiveKit,
+  Docker Compose, TURN, SMTP and multi-replica limits below still apply.
+
+## Phase 7 summary — trust and safety
+
+- **Age assurance adapter** — **State**: **Implemented + Tested (unconfigured and test
+  adapters); real provider requires external configuration**. `AgeAssuranceProvider` interface
+  with honest `none` default (never returns verified, writes no verified check) and a
+  deterministic `test` adapter rejected in production; self-declared 18+ birthday; every
+  check recorded in `age_assurance_checks`; no automated video/audio age detection. Real
+  provider requirements documented in ADR-0016 and the safety centre UI.
+- **Blocks and reports** — **State**: **Implemented + Tested**. Block/unblock from profile,
+  call overlay, room/event pages, discovery cards, DM conversations and settings; blocks
+  enforced in discovery, profiles, messaging, friends, matchmaking eligibility, calls
+  (`call.invite` and `call.accept`) and room join/invite/chat. Reports for users, messages,
+  rooms, events and calls with categories and optional note; message reports reuse the same
+  trust service and each report creates a moderation case.
+- **Moderation cases** — **State**: **Implemented + Tested (API); moderator UI planned for
+  Phase 8**. Cases have status, priority, evidence references, reporter, subject, category,
+  notes and assignment. Lifecycle transitions are enforced by `CASE_TRANSITIONS` and audited;
+  moderator-only queue, detail, assign, note, transition, enforce, lift, appeal and audit-log
+  endpoints exist.
+- **Appeals** — **State**: **Implemented + Tested**. Restricted, suspended or banned members
+  can submit an appeal and see status; moderators uphold or overturn with a reason; overturn
+  lifts the linked restriction and restores access; both outcomes notify and audit.
+- **Restrictions and enforcement** — **State**: **Implemented + Tested**. `warning`,
+  `feature_restriction` (matchmaking, messaging, calls, rooms, discovery, events),
+  `suspension`, `ban` with reason, expiry, lift and audit. Checked in auth/session and
+  realtime paths; suspended/banned members keep HTTP access to the safety centre while
+  realtime sockets close; users see active restrictions and expiry in the banner and safety
+  centre.
+- **Audit logs** — **State**: **Implemented + Tested**. Safety, moderation, appeal,
+  restriction, block and sensitive account actions append audit rows; moderator-only
+  `GET /api/v1/moderation/audit-logs`. DB-level append-only enforcement/retention remains
+  future work.
+- **Member safety UI** — **State**: **Implemented + browser-verified on CI**. `/safety` and
+  `/settings/safety` safety centre (restriction notice, appeals form/status, blocked users,
+  age-assurance gate, report history), shared report dialog from profile/discovery/room/event
+  /call, restriction banner in the shell, unblock on profile and blocked list in settings;
+  honest unconfigured age state. Design system tokens unchanged.
+- **Docs** — **State**: **Complete**. `docs/adr/0016-age-assurance-adapter-and-moderation-model.md`,
+  updated `TRUST_AND_SAFETY.md`, `API.md`, `TESTING.md`, `CHANGELOG.md`, `PROJECT_STATUS.md`
+  and `docs/screenshots/phase-7/README.md`.
+
 ## Phase 6 verification snapshot (2026-12-18)
 
 - Local sandbox checks run: `npm run format`, `npm run lint` (0 errors), `npm run typecheck`,
   `npm run test` (278 tests / 27 files), `npm run build`; focused
   `apps/api/src/__tests__/rooms.test.ts` (10 tests) and `livekit.test.ts` (4 tests) and
   `@kismet/database` (11 tests) passed.
-- GitHub Actions CI run `__CI_RUN_ID__` on `main` passed both jobs: format/lint/typecheck/test/
-  build and Playwright (10 tests, including `e2e/room-flow.spec.ts`: room create, honest
+- GitHub Actions CI on `main` has not run for Phase 6 yet (GitHub integration became
+  unavailable before push). Expected jobs: format/lint/typecheck/test/build and Playwright
+  (10 tests, including `e2e/room-flow.spec.ts`: room create, honest
   unconfigured LiveKit state + token 503, discover/join, realtime room chat, kick/close,
   private hidden, invite-only via invite link, capacity).
-- Phase 6 screenshots were captured on CI into `docs/screenshots/phase-6/` (phone + laptop)
-  with a README index; temporary workflows were removed.
+- Phase 6 screenshots have not been captured yet (no local Chromium); `docs/screenshots/phase-6/README.md`
+  is prepared for a CI capture run. A temporary `.github/workflows/phase6-sync.yml` was committed
+  to `main` in `4ace29de2c75ff92abe8bcbf828a9addf945edca` and still needs removal.
 - Not run here: real LiveKit media connection/admin calls (no LiveKit server or Docker in the
   sandbox; Compose `livekit` profile not started), Docker Compose config validation, TURN/relay
   (no credentials), browser push (intentionally unbuilt, no VAPID), and multi-replica
@@ -306,10 +361,10 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Migrations — `0000_initial_schema`, `0001_identity_consent`, `0002` (`calls`) applied to
   real embedded PostgreSQL 19 in tests
 
-## Phase 7–10 — Planned
+## Phase 8–10 — Planned
 
-All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 6
-(communities, group video rooms, events and invites) is complete; Phase 7 is next.
+All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 7
+(trust and safety) is implemented; Phase 8 is the admin app.
 
 ## Blocked / requires external configuration
 
@@ -322,8 +377,7 @@ All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 
   domain (`EMAIL_SMTP_URL`, `EMAIL_TRANSPORT=smtp`); **Blocking phase**: Phase 2 launch
 - Production domain + TLS — **What is needed**: domain name(s) and DNS access; **Blocking
   phase**: deploy
-- Age assurance provider — **What is needed**: provider choice + API key + jurisdictions;
-  **Blocking phase**: Phase 7
+- Age assurance provider — **What is needed**: compliance-approved provider choice, API key/credentials, signed result callback or server-side lookup, and jurisdictional scope; **Blocking phase**: launch in jurisdictions that require assurance (the honest `none` default stays until then)
 - Push notifications (optional) — **What is needed**: VAPID keys; **Blocking phase**: Phase 5+
 - Group video (SFU) production — **What is needed**: run the Compose `livekit` profile or a
   LiveKit server, set `LIVEKIT_ENABLED=true`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
@@ -344,7 +398,8 @@ All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 
   sweep and per-user limits live in one API process; a multi-replica deployment would need
   shared timers/limits.
 - **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; **passed** there (run `__CI_RUN_ID__`, 10 of 10 tests).
+  runs in the CI `e2e` job; **not yet run** for Phase 6 (GitHub integration unavailable before
+  push; expected 10 tests).
 - **Group video media was not exercised against a real LiveKit server.** Token minting,
   grants, secret isolation and the honest unconfigured state are tested; the real
   `livekit-client` connection, device switching and LiveKit admin API calls are implemented

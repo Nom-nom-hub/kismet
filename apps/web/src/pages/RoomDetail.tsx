@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   Crown,
+  Flag,
   Link2,
   Lock,
   LogOut,
@@ -43,6 +44,7 @@ import { useAuth } from '../lib/auth';
 import { useSocialEvents, useSocialRealtime } from '../lib/social';
 import { GroupVideoPanel } from '../components/GroupVideoPanel';
 import { RoomChat } from '../components/RoomChat';
+import { SafetyReportDialog } from '../components/SafetyReportDialog';
 import {
   defaultEventStartInput,
   formatDateTime,
@@ -971,6 +973,7 @@ export function RoomDetail() {
   const { connected, emitAck } = useSocialRealtime();
   const [showEdit, setShowEdit] = useState(false);
   const [requestMessage, setRequestMessage] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
 
   const roomQuery = useQuery({
     queryKey: ['room', id],
@@ -1129,6 +1132,16 @@ export function RoomDetail() {
 
   return (
     <div className="animate-fade-up" data-testid="room-detail">
+      {room.host ? (
+        <SafetyReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          reportedUserId={room.host.id}
+          reportedName={room.host.displayName}
+          contextType="room"
+          contextId={room.id}
+        />
+      ) : null}
       <Link
         to="/rooms"
         className="inline-flex items-center gap-1.5 text-sm text-cream-400 hover:text-cream-100"
@@ -1168,6 +1181,17 @@ export function RoomDetail() {
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {room.host && room.myRole !== 'host' ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<Flag className="size-3.5" aria-hidden="true" />}
+              onClick={() => setReportOpen(true)}
+              data-testid="room-report"
+            >
+              Report room
+            </Button>
+          ) : null}
           {fullAccess && !ended ? (
             <>
               <Button

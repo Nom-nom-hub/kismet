@@ -328,6 +328,8 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
         }
         const caller = await callService.peerFor(callerId);
         if (!caller) return fail(ERROR_CODES.NOT_FOUND, 'Your profile could not be loaded.');
+        const permission = await callService.canCall(callerId, target.id);
+        if (!permission.ok) return fail(permission.code, permission.message);
         if ((await callService.findActiveForUser(callerId)).length > 0) {
           return fail(ERROR_CODES.CONFLICT, 'You are already in a call.');
         }
@@ -342,6 +344,9 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
         } catch (error) {
           if (error instanceof Error && error.name === 'CallBusyError') {
             return fail(ERROR_CODES.CONFLICT, 'That member is already in a call.');
+          }
+          if (error instanceof Error && error.name === 'CallForbiddenError') {
+            return fail(ERROR_CODES.FORBIDDEN, error.message);
           }
           throw error;
         }
@@ -367,6 +372,13 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
         if (call.status === 'accepted') return ok(call.id);
         if (call.status !== 'ringing') {
           return fail(ERROR_CODES.CONFLICT, 'This call has already ended.');
+        }
+        const permission = await callService.canCall(call.callerId, userId);
+        if (!permission.ok) {
+          const ended = await endAndNotify(call, 'rejected');
+          if (!ended) return fail(ERROR_CODES.CONFLICT, 'This call has already ended.');
+          emitToUser(call.callerId, CALL_SERVER_EVENTS.rejected, { callId: call.id });
+          return fail(permission.code, permission.message);
         }
         const updated = await callService.acceptCall(call.id, userId);
         if (!updated) return fail(ERROR_CODES.CONFLICT, 'This call has already ended.');

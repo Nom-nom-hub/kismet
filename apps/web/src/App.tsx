@@ -37,6 +37,7 @@ import { NotificationSettings } from './pages/settings/NotificationSettings';
 import { ProfileSettings } from './pages/settings/ProfileSettings';
 import { SessionsSettings } from './pages/settings/SessionsSettings';
 import { SettingsLayout } from './pages/settings/SettingsLayout';
+import { SafetyCentre } from './pages/SafetyCentre';
 
 function FullPageLoading() {
   return (
@@ -148,6 +149,7 @@ export function App() {
                 <Route path="notifications" element={<NotificationSettings />} />
                 <Route path="sessions" element={<SessionsSettings />} />
                 <Route path="data" element={<DataSettings />} />
+                <Route path="safety" element={<SafetyCentre />} />
               </Route>
               <Route
                 path="/match"
@@ -171,6 +173,7 @@ export function App() {
                 { path: '/friends', element: <Friends /> },
                 { path: '/messages', element: <Messages /> },
                 { path: '/notifications', element: <Notifications /> },
+                { path: '/safety', element: <SafetyCentre /> },
               ].map((item) => (
                 <Route
                   key={item.path}

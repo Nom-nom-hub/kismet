@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
-import type { ConversationListResponse } from '@kismet/shared';
+import { LogOut, ShieldAlert } from 'lucide-react';
+import type { ConversationListResponse, SafetyOverviewResponse } from '@kismet/shared';
 import { Avatar, Badge, Button, NavBar } from '@kismet/ui';
 import { useAuth } from '../lib/auth';
 import { apiRequest, assetUrl } from '../lib/api';
@@ -29,6 +29,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     enabled: Boolean(me),
     refetchInterval: 60_000,
   });
+  const safetyQuery = useQuery({
+    queryKey: ['safety-overview'],
+    queryFn: () => apiRequest<SafetyOverviewResponse>('/api/v1/me/safety'),
+    enabled: Boolean(me),
+    refetchInterval: 60_000,
+  });
+  const activeRestrictions = safetyQuery.data?.restrictions ?? [];
 
   useSocialEvents((event) => {
     if (
@@ -83,6 +90,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       href: me ? `/u/${me.user.username}` : '/',
       active: path.startsWith('/u/'),
     },
+    {
+      label: 'Safety',
+      href: '/settings/safety',
+      active: path === '/safety' || path === '/settings/safety',
+    },
     { label: 'Settings', href: '/settings', active: path.startsWith('/settings') },
     { label: 'Style guide', href: '/styleguide', active: path === '/styleguide' },
   ];
@@ -127,6 +139,28 @@ export function AppShell({ children }: { children: ReactNode }) {
           </>
         }
       />
+      {activeRestrictions.length > 0 ? (
+        <div
+          className="border-b border-warning-500/30 bg-warning-500/10"
+          role="status"
+          data-testid="restriction-banner"
+        >
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-2 px-4 py-2.5 text-sm text-warning-200 sm:px-6">
+            <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              Your account has {activeRestrictions.length}{' '}
+              {activeRestrictions.length === 1 ? 'active restriction' : 'active restrictions'}. Some
+              features may be limited.
+            </span>
+            <Link
+              to="/settings/safety"
+              className="font-medium underline underline-offset-2 hover:text-warning-100"
+            >
+              View details and appeal
+            </Link>
+          </div>
+        </div>
+      ) : null}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
       <SiteFooter />
     </div>

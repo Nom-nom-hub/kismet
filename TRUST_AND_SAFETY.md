@@ -1,7 +1,8 @@
 # Kismet Trust & Safety
 
-Status: policy + foundation. Reporting/moderation workflows are planned for Phase 7; this
-document is the working policy and design that Phase 7 implements.
+Status: policy + implemented workflow (Phase 7). Reporting, moderation cases, appeals,
+restrictions and audit logs are implemented; the moderator UI arrives in Phase 8 and a real
+age-assurance provider still requires external configuration.
 
 ## 1. Launch policy: adults only
 
@@ -94,3 +95,27 @@ users can contact support and appeal any automated action.
 5. Post-incident review; update this document and controls.
 
 Contact: founder/CEO provides the safety contact address and response targets before launch.
+
+## 8. Phase 7 implementation notes
+
+- **Age assurance:** `AGE_ASSURANCE_PROVIDER=none` is the honest default: no check is
+  configured, the safety centre says so, and self-declared DOB stays `self_declared`.
+  `AGE_ASSURANCE_PROVIDER=test` is a deterministic dev/test adapter only (rejected when
+  `NODE_ENV=production`). A real provider must be compliance-approved, supply credentials and
+  a signed result/reference, and keep identity documents on its own systems. No media is
+  scanned or stored.
+- **Reports and cases:** each report creates a moderation case (`open`, priority from the
+  category) and records context references only. Case transitions are enforced by
+  `CASE_TRANSITIONS`; closing requires a resolution. Notes, assignment, enforcement and
+  transitions write audit rows.
+- **Restrictions:** warning, scoped feature restriction (`matchmaking`, `messaging`, `calls`,
+  `rooms`, `discovery`, `events`), suspension, ban — with reason, expiry, lift and audit.
+  Enforced in matchmaking, call signaling, DMs, room create/join/chat, discovery and profiles.
+- **Appeals:** restricted/suspended/banned members can appeal from the safety centre; a
+  moderator upholds or overturns with a reason. Overturn lifts the restriction and restores
+  access. Both outcomes notify the member and are audited.
+- **Audit:** append-only in application code via `writeAudit`; moderator-only read API
+  `GET /api/v1/moderation/audit-logs`. DB-level append-only enforcement and retention policy
+  are still planned before launch.
+- **Open before launch:** real age-assurance provider selection and jurisdictional scope;
+  moderation staffing/SLAs; DB-level audit immutability and retention; Phase 8 admin UI.

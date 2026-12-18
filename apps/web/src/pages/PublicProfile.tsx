@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CalendarDays,
   ExternalLink,
+  Flag,
   MapPin,
   MessageSquare,
   Pencil,
@@ -34,6 +36,7 @@ import { apiRequest, assetUrl, isApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useCall } from '../lib/call';
 import { PublicLayout } from '../components/PublicLayout';
+import { SafetyReportDialog } from '../components/SafetyReportDialog';
 
 const LANGUAGE_NAMES: Record<string, string> = {
   en: 'English',
@@ -137,6 +140,7 @@ function ProfileView({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [reportOpen, setReportOpen] = useState(false);
   const relationshipQuery = useQuery({
     queryKey: ['friend-status', profile.id],
     queryFn: () => apiRequest<ProfileRelationship>(`/api/v1/friends/status/${profile.id}`),
@@ -305,15 +309,37 @@ function ProfileView({
                   </Button>
                 ) : null}
                 {signedIn ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    loading={friendAction.isPending}
-                    onClick={() => friendAction.mutate('block')}
-                    leftIcon={<ShieldBan className="size-3.5" aria-hidden="true" />}
-                  >
-                    Block
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setReportOpen(true)}
+                      leftIcon={<Flag className="size-3.5" aria-hidden="true" />}
+                    >
+                      Report
+                    </Button>
+                    {relationship?.blocked ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={friendAction.isPending}
+                        onClick={() => friendAction.mutate('unblock')}
+                        leftIcon={<ShieldBan className="size-3.5" aria-hidden="true" />}
+                      >
+                        Unblock
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={friendAction.isPending}
+                        onClick={() => friendAction.mutate('block')}
+                        leftIcon={<ShieldBan className="size-3.5" aria-hidden="true" />}
+                      >
+                        Block
+                      </Button>
+                    )}
+                  </>
                 ) : null}
               </div>
             )}
@@ -457,6 +483,16 @@ function ProfileView({
           </Panel>
         </div>
       </div>
+      {signedIn && !isOwnProfile ? (
+        <SafetyReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          reportedUserId={profile.id}
+          reportedName={profile.displayName}
+          contextType="profile"
+          contextId={profile.id}
+        />
+      ) : null}
     </article>
   );
 }

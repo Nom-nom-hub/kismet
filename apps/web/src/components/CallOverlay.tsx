@@ -1,6 +1,10 @@
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import {
+  Flag,
   Mic,
   MicOff,
+  ShieldBan,
   PhoneIncoming,
   PhoneOff,
   SkipForward,
@@ -8,7 +12,9 @@ import {
   VideoOff,
   X,
 } from 'lucide-react';
-import { Button, Panel, VideoTile, type VideoTileState } from '@kismet/ui';
+import { Button, Panel, VideoTile, useToast, type VideoTileState } from '@kismet/ui';
+import { apiRequest, isApiError } from '../lib/api';
+import { SafetyReportDialog } from './SafetyReportDialog';
 import { useCall } from '../lib/call';
 import { useMatch } from '../lib/match-context';
 import type { CallPhase } from '../lib/call-engine';
@@ -59,12 +65,30 @@ export function CallOverlay() {
     switchDevice,
   } = useCall();
   const match = useMatch();
+  const { toast } = useToast();
+  const [reportOpen, setReportOpen] = useState(false);
+  const blockPeer = useMutation({
+    mutationFn: (userId: string) =>
+      apiRequest('/api/v1/blocks', { method: 'POST', body: { userId } }),
+    onSuccess: () => {
+      toast({ title: 'Member blocked', variant: 'success' });
+      void hangup();
+    },
+    onError: (error) => {
+      toast({
+        title: 'Could not block member',
+        description: isApiError(error) ? error.message : 'Try again.',
+        variant: 'danger',
+      });
+    },
+  });
 
   if (state.phase === 'idle') return null;
   const isMatchCall = Boolean(match.state.matched && match.state.matched.callId === state.callId);
 
   const peerName = state.peer?.displayName ?? 'Kismet member';
   const peerUsername = state.peer?.username;
+  const peerId = state.peer?.id;
   const tileState = TILE_STATE[state.phase];
   const inCall =
     state.phase === 'connecting' || state.phase === 'connected' || state.phase === 'reconnecting';
@@ -291,6 +315,29 @@ export function CallOverlay() {
                   >
                     Hang up
                   </Button>
+                  {peerId ? (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setReportOpen(true)}
+                        leftIcon={<Flag className="size-4" aria-hidden="true" />}
+                        data-testid="call-report"
+                      >
+                        Report
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        loading={blockPeer.isPending}
+                        onClick={() => blockPeer.mutate(peerId)}
+                        leftIcon={<ShieldBan className="size-4" aria-hidden="true" />}
+                        data-testid="call-block"
+                      >
+                        Block
+                      </Button>
+                    </>
+                  ) : null}
                   {isMatchCall ? (
                     <Button
                       variant="secondary"
@@ -346,6 +393,16 @@ export function CallOverlay() {
           </div>
         ) : null}
       </Panel>
+      {state.peer?.id ? (
+        <SafetyReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          reportedUserId={state.peer.id}
+          reportedName={state.peer.displayName}
+          contextType="video_match"
+          contextId={state.callId ?? undefined}
+        />
+      ) : null}
     </div>
   );
 }

@@ -642,6 +642,7 @@ export function createSocialService(deps: SocialServiceDeps) {
     },
 
     async getSuggestions(meId: string): Promise<FriendSuggestion[]> {
+      if (await isRestricted(meId, 'discovery')) return [];
       const candidateRows = rowsOf<
         PersonRow & { countryCode: string | null; timezone: string | null; visibility: string }
       >(
@@ -797,6 +798,7 @@ export function createSocialService(deps: SocialServiceDeps) {
         cursor?: string;
       },
     ): Promise<DiscoveryPeopleResponse> {
+      if (await isRestricted(meId, 'discovery')) return { people: [], nextCursor: null };
       const conditions = [
         sql`u.status = 'active' and u.deleted_at is null`,
         sql`u.id <> ${meId}::uuid`,

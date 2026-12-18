@@ -737,7 +737,7 @@ describe('profiles and privacy', () => {
 });
 
 describe('restrictions, export and deletion', () => {
-  it('blocks suspended and banned accounts and revokes existing sessions', async () => {
+  it('lets suspended and banned accounts keep a session for safety and appeal access', async () => {
     const cookies = await createMember('restricted');
     const db = built.ctx.db;
     const [row] = await db.select().from(users).where(eq(users.username, 'restricted'));
@@ -750,11 +750,20 @@ describe('restrictions, export and deletion', () => {
       issuedById: moderator!.id,
     });
 
-    // Existing session stops working immediately.
-    expect(
-      (await app.inject({ method: 'GET', url: '/api/v1/me', headers: headersFor(cookies) }))
-        .statusCode,
-    ).toBe(401);
+    // The session stays usable so the member can read the restriction notice and appeal.
+    const meAfter = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: headersFor(cookies),
+    });
+    expect(meAfter.statusCode).toBe(200);
+    const safety = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me/safety',
+      headers: headersFor(cookies),
+    });
+    expect(safety.statusCode).toBe(200);
+    expect(safety.json().data.restrictions).toHaveLength(1);
 
     const suspendedLogin = await app.inject({
       method: 'POST',
@@ -762,8 +771,8 @@ describe('restrictions, export and deletion', () => {
       headers: { origin: ORIGIN },
       payload: { email: 'restricted@example.test', password: PASSWORD },
     });
-    expect(suspendedLogin.statusCode).toBe(403);
-    expect(suspendedLogin.json().error.code).toBe('ACCOUNT_SUSPENDED');
+    expect(suspendedLogin.statusCode).toBe(200);
+    expect(suspendedLogin.json().data.user.id).toBe(row!.id);
 
     await db
       .update(accountRestrictions)
@@ -775,8 +784,7 @@ describe('restrictions, export and deletion', () => {
       headers: { origin: ORIGIN },
       payload: { email: 'restricted@example.test', password: PASSWORD },
     });
-    expect(bannedLogin.statusCode).toBe(403);
-    expect(bannedLogin.json().error.code).toBe('ACCOUNT_BANNED');
+    expect(bannedLogin.statusCode).toBe(200);
 
     await db
       .update(accountRestrictions)
@@ -789,8 +797,7 @@ describe('restrictions, export and deletion', () => {
       headers: { origin: ORIGIN },
       payload: { email: 'restricted@example.test', password: PASSWORD },
     });
-    expect(statusLogin.statusCode).toBe(403);
-    expect(statusLogin.json().error.code).toBe('ACCOUNT_SUSPENDED');
+    expect(statusLogin.statusCode).toBe(200);
   });
 
   it('exports own data as JSON without secrets', async () => {

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarClock, Clock, MapPin, Radio, Users, XCircle } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Clock, Flag, MapPin, Radio, Users, XCircle } from 'lucide-react';
 import type { EventSummary } from '@kismet/shared';
 import { Badge, Button, ErrorState, LoadingState, Panel, useToast } from '@kismet/ui';
 import { apiRequest, isApiError } from '../lib/api';
 import { formatDateTime, rsvpLabel } from '../lib/rooms';
+import { SafetyReportDialog } from '../components/SafetyReportDialog';
 
 /** Event page with details, RSVP controls, live join link and host cancellation. */
 export function EventDetail() {
@@ -21,6 +22,7 @@ export function EventDetail() {
   });
   const event = eventQuery.data;
   const [now, setNow] = useState<number | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     const initial = setTimeout(() => setNow(Date.now()), 0);
@@ -130,23 +132,45 @@ export function EventDetail() {
             {event.description || 'No description yet.'}
           </p>
         </div>
-        {event.roomId ? (
-          <Link to={`/rooms/${event.roomId}`} className="shrink-0" data-testid="event-join-room">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {event.host ? (
             <Button
-              variant={event.isLive ? 'primary' : 'secondary'}
-              leftIcon={
-                event.isLive ? (
-                  <Radio className="size-4" aria-hidden="true" />
-                ) : (
-                  <MapPin className="size-4" aria-hidden="true" />
-                )
-              }
+              variant="ghost"
+              onClick={() => setReportOpen(true)}
+              leftIcon={<Flag className="size-4" aria-hidden="true" />}
+              data-testid="event-report"
             >
-              {event.isLive ? 'Join room live' : 'Open room'}
+              Report event
             </Button>
-          </Link>
-        ) : null}
+          ) : null}
+          {event.roomId ? (
+            <Link to={`/rooms/${event.roomId}`} className="shrink-0" data-testid="event-join-room">
+              <Button
+                variant={event.isLive ? 'primary' : 'secondary'}
+                leftIcon={
+                  event.isLive ? (
+                    <Radio className="size-4" aria-hidden="true" />
+                  ) : (
+                    <MapPin className="size-4" aria-hidden="true" />
+                  )
+                }
+              >
+                {event.isLive ? 'Join room live' : 'Open room'}
+              </Button>
+            </Link>
+          ) : null}
+        </div>
       </div>
+      {event.host ? (
+        <SafetyReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          reportedUserId={event.host.id}
+          reportedName={event.host.displayName}
+          contextType="event"
+          contextId={event.id}
+        />
+      ) : null}
 
       {cancelled ? (
         <p

@@ -7,6 +7,7 @@ const TABS = [
   { to: '/settings/privacy', label: 'Privacy' },
   { to: '/settings/notifications', label: 'Notifications' },
   { to: '/settings/sessions', label: 'Sessions' },
+  { to: '/settings/safety', label: 'Safety' },
   { to: '/settings/data', label: 'Data & account' },
 ];
 

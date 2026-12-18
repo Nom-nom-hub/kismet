@@ -21,6 +21,8 @@ import { registerHealthRoutes } from './routes/health.js';
 import { registerMeRoutes } from './routes/me.js';
 import { registerProfileRoutes } from './routes/profiles.js';
 import { registerSocialRoutes } from './routes/social.js';
+import { registerSafetyRoutes } from './routes/safety.js';
+import { registerModerationRoutes } from './routes/moderation.js';
 import { registerMessagingRoutes } from './routes/messaging.js';
 import { registerRoomsRoutes } from './routes/rooms.js';
 import { registerEventsRoutes } from './routes/events.js';
@@ -40,6 +42,12 @@ import { createMessagingService } from './services/messaging-service.js';
 import { createRoomsService } from './services/rooms-service.js';
 import { createEventsService } from './services/events-service.js';
 import { createLiveKitAdapter, type LiveKitAdapter } from './services/livekit.js';
+import {
+  createAgeAssuranceProvider,
+  createAgeAssuranceService,
+  type AgeAssuranceProvider,
+} from './services/age-assurance.js';
+import { createTrustService } from './services/trust-service.js';
 
 export interface BuildAppOptions {
   config: ServerConfig;
@@ -73,6 +81,8 @@ export interface BuildAppOptions {
     sweepIntervalMs?: number;
     livekit?: LiveKitAdapter;
   };
+  /** Overrides the age-assurance adapter (tests only). */
+  ageAssurance?: { provider?: AgeAssuranceProvider };
   /** Overrides for messaging rate limits (tests only). */
   messaging?: {
     rateLimits?: { sendsPerWindow: number; sendsWindowMs: number };
@@ -232,11 +242,22 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   const profileService = createProfileService(ctx);
   const accountService = createAccountService(ctx);
   const socialService = createSocialService({ ctx, notifications: notificationService });
+  const ageAssuranceService = createAgeAssuranceService({
+    db,
+    config,
+    provider: options.ageAssurance?.provider ?? createAgeAssuranceProvider(config),
+  });
+  const trustService = createTrustService({
+    db,
+    ageAssurance: ageAssuranceService,
+    notifications: notificationService,
+  });
   const messagingService = createMessagingService({
     db,
     hub,
     social: socialService,
     notifications: notificationService,
+    trust: trustService,
     ...(options.messaging?.rateLimits ? { rateLimits: options.messaging.rateLimits } : {}),
   });
 
@@ -276,6 +297,8 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await registerMeRoutes(app, { ctx, authService, profileService, accountService });
   await registerProfileRoutes(app, { ctx, profileService });
   await registerSocialRoutes(app, { ctx, socialService });
+  await registerSafetyRoutes(app, { ctx, trustService, ageAssurance: ageAssuranceService });
+  await registerModerationRoutes(app, { ctx, trustService });
   await registerMessagingRoutes(app, { ctx, messagingService });
   await registerRoomsRoutes(app, { ctx, roomsService });
   await registerEventsRoutes(app, { ctx, eventsService });

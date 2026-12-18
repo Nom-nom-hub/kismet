@@ -43,6 +43,13 @@
       "when": 1797700000000,
       "tag": "0005_rooms_events",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0006_safety_phase7",
+      "breakpoints": true
     }
   ]
 }
