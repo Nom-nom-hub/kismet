@@ -112,7 +112,7 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
     await interests.getByRole('button', { name: interest, exact: true }).click();
   }
   const languages = onboardingPage.getByRole('group', { name: 'Languages' });
-  for (const language of ['English', 'Portuguese']) {
+  for (const language of ['English', 'Português']) {
     await languages.getByRole('button', { name: new RegExp(`^${language}`) }).click();
   }
   await shot(onboardingPage, viewportName, 'onboarding');
