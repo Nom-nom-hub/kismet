@@ -99,6 +99,7 @@ export type NotificationType =
   | 'message'
   | 'room_invite'
   | 'event_reminder'
+  | 'event_cancelled'
   | 'security'
   | 'moderation'
   | 'account'
