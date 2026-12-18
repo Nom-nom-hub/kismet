@@ -23,11 +23,15 @@ Run one workspace: `npm run test -w @kismet/ui`, `npm run test -w @kismet/api`, 
   `http://localhost:3000`. Open `http://localhost:3000`; demo login is `mira@kismet.local` /
   `kismet-demo-password`. Verification and reset links are not emailed; the UI shows them as
   "Local development mode: no email was sent." (also listed at `GET /api/v1/dev/inbox`).
-- `npm run test:e2e` runs `e2e/auth-flow.spec.ts` with Playwright. `e2e/global-setup.ts` calls
-  `startStack()` (`e2e/stack.ts`) to boot the same embedded stack and waits for API + web,
-  then `global-teardown.ts` stops child processes and the database. It needs Playwright's
-  Chromium and its system libraries (`npx playwright install chromium` once, plus OS
-  packages).
+- `npm run test:e2e` runs the Playwright specs (`e2e/auth-flow.spec.ts` and
+  `e2e/call-flow.spec.ts`) against the same embedded stack. `e2e/global-setup.ts` calls
+  `startStack()` (`e2e/stack.ts`) to boot it and waits for API + web, then
+  `global-teardown.ts` stops child processes and the database. It needs Playwright's
+  Chromium and its system libraries (`npx playwright install --with-deps chromium`).
+- `npm run screenshots` (`e2e/screenshots.ts`) boots the same stack and captures the Phase 2
+  screens at 390 x 844 and 1440 x 900 into `docs/screenshots/phase-2/`.
+- The local stack has no TURN relay, so it sets `ICE_TRANSPORT_POLICY=all` with empty
+  `STUN_URLS`/`TURN_URLS`. The product default is `relay`; relayed calls need a TURN server.
 
 ## Test stack
 
@@ -62,15 +66,15 @@ Run one workspace: `npm run test -w @kismet/ui`, `npm run test -w @kismet/api`, 
 | `@kismet/matchmaking` | 8     | Symmetric compatibility score, reasons, signal toggles, normalization, region rule, queue key validation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `@kismet/config`      | 11    | Server defaults/parsing, error reporting without values, URL validation, TURN secret requirement, LiveKit credential requirement, production hardening; client defaults, empty same-origin base, URL building, invalid URL rejection                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `@kismet/validation`  | 22    | Username/display name/email/password/bio/uuid/pagination/health query/report schemas incl. cross-field rules and issue formatting                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `@kismet/database`    | 11    | 33 tables + required names, migration journal + re-run no-op, health ok/fail, seed counts + idempotency, unique/format/check/FK constraints, canonical friendship index, direct-key and body-length checks, room/event/restriction checks, cascade delete + message sender `SET NULL`, unread index query                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `@kismet/database`    | 11    | 33 tables + required names, migration journal + re-run no-op, health ok/fail, seed counts + idempotency, unique/format/check/FK constraints, canonical friendship index, direct-key and body-length checks, room/event/restriction checks, cascade delete + message sender `SET NULL`, unread index query                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `@kismet/ui`          | 32    | Button, Input/Textarea/Select, Badge/PresenceDot, Avatar initials/image, Panel, Dialog (open/Escape/overlay/focus restore/actions), Menu (select/arrows/Escape/outside click), Toast (show/dismiss/auto-dismiss/provider guard), NavBar, ProfileCard, VideoTile (states, camera off, video element, quality, muted), ChatComposer (send/Enter/Shift+Enter/disabled), ChatPanel, Spinner/Skeleton/Loading/Empty/Error states, brand components, `cn`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `@kismet/api`         | 32    | Phase 1: error helper unit tests (5); injected requests: liveness, API health, verbose checks with real PostgreSQL, readiness 200/503 (DB down, Redis down), validation 400 envelope + request id echo, unsafe request-id rejection, 404 envelope, security headers + CORS allow/deny + preflight + no-store, rate limit 429 envelope (8). Phase 2 (`identity.test.ts`, 19): registration validation (underage, missing consent, weak/common password, reserved username), verify flow + token reuse, generic duplicate-email 201 + duplicate username 409, consent/age columns + audit rows, Origin rejection, CSRF double-submit, logout, session list/revoke one/revoke-all, idle timeout revocation, auth route rate limit, password reset single-use + session revocation, password change revoking other sessions, profile validation + interests/languages, visibility rules (members/private/friends/public) + private-field absence + block + hidden online status, avatar upload/serve/remove + type/readability/size checks, suspension/ban/status enforcement revoking sessions and blocking login, export without secrets, soft-delete/anonymise, Socket.IO handshake auth |
 | `@kismet/web`         | 12    | Phase 1: landing renders brand promise + real health call/status, API unreachable state, style guide renders live components, not-found route (4). Phase 2 (`identity.test.tsx`, 8): guest redirect from protected route, generic login error, unverified-email resend link, email verification from URL token, registration blocked without consent/age checkboxes, forgot-password honest dev-mode notice + dev link, public profile renders allowlisted fields only, neutral empty state on 404 (4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `@kismet/admin`       | 2     | Admin scaffold renders planned modules + API status, API unreachable state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
-Totals (Phase 2, 2026-12-18): **15 workspaces, 20 test files, 185 tests** — `npm run test`
-passed (exit 0). (`@kismet/api` 32, `@kismet/web` 12, all other workspaces unchanged from the
-Phase 1 counts above.)
+Totals (Phase 3, 2026-12-18): **15 workspaces, 22 test files, 214 tests** — `npm run test`
+passed (exit 0). (`@kismet/api` 49, `@kismet/web` 23, `@kismet/config` 12, `@kismet/database`
+11; other workspaces as above.)
 
 ## Manual verification done in Phase 1
 
@@ -101,14 +105,40 @@ chromium` downloaded the browser, but launching it failed with
   `GET /api/v1/dev/inbox`.
 - **Not exercised**: SMTP transport against a real provider, Compose/Docker stack.
 
+## Phase 3 verification
+
+- **Automated (run locally, exit 0)**: `npm run test` — 15 workspaces, 214 tests. New:
+  `apps/api/src/__tests__/signaling.test.ts` (17 tests: real Socket.IO clients + real
+  embedded PostgreSQL for handshake/session checks, payload validation, participant and role
+  authorization, state and busy rules, invite/accept/reject/cancel/hangup, ICE relay, rate
+  limits, session revocation/expiry ending a call, disconnect grace, `call.active` restore,
+  and `GET /api/v1/rtc/ice-servers` policy + HMAC credentials + label hashing + no-store +
+  unauthenticated 401). `apps/web/src/__tests__/call-engine.test.ts` (11 tests: reducer and
+  engine with fake peer connections/streams — permission denial, caller/callee negotiation,
+  ICE queue, mute/camera, rejection/hangup/remote end, ICE restart and give-up, refresh
+  restore, device switch and unplug fallback, socket loss). `@kismet/config` (12),
+  `@kismet/webrtc` (7) updated for the relay default and the production TURN requirement.
+- **Unit-level only in the sandbox**: the call engine tests use fake `RTCPeerConnection` and
+  media streams. They prove state handling, not media flow.
+- **Browser end-to-end**: `e2e/call-flow.spec.ts` runs two Chromium contexts with
+  `--use-fake-device-for-media-stream` and `--use-fake-ui-for-media-stream` against the local
+  stack; it asserts a real peer connection connects (remote video has frames on both sides),
+  mute/camera toggles, camera switch, hang up, declined call and a page refresh mid-call.
+  The build sandbox still cannot launch Chromium (missing system libraries, no root), so
+  this spec is executed in the CI `e2e` job (`npx playwright install --with-deps chromium` +
+  `npm run test:e2e`). Results are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+- **Not run anywhere yet**: a relayed call through a real TURN server, TLS TURN, and the
+  Compose stack (no Docker / TURN server here).
+- **Screenshots**: `npm run screenshots` ran on a Linux CI runner against the local stack;
+  the hosted preview browser in the build session could not reach localhost.
+
 ## Not covered yet (and how later phases test it)
 
 - **Passkeys/WebAuthn** (planned): unit + integration tests for challenge/verify and browser
   tests with a virtual authenticator when the feature is built.
-- **Realtime & WebRTC** (Phase 3): integration tests for signaling events with authenticated
-  sockets; **browser tests with two real browser contexts** for peer connection, ICE, TURN
-  fallback, interruption/ICE restart, camera/mic denial, device switch, refresh, reconnect.
-  Mocked tests alone are never accepted as proof that video works.
+- **Realtime & WebRTC relay path** (Phase 3 follow-up): a relayed call through real TURN
+  (coturn in Compose, TLS TURN), network interruption on a real network; camera/mic denial in
+  a real browser with a denied permission prompt (covered by engine tests today).
 - **Matchmaking concurrency** (Phase 4): concurrent queue tests (many users joining/skipping
   simultaneously against Redis) proving no duplicate or invalid matches.
 - **Messaging delivery, blocks, notifications** (Phase 5): integration tests for authz and
@@ -129,8 +159,8 @@ chromium` downloaded the browser, but launching it failed with
 - Put tests in `src/__tests__/<name>.test.ts(x)` inside the workspace that owns the code.
 - React tests: import `@testing-library/jest-dom/vitest` setup via the workspace `vitest.config.ts`
   (jsdom + `src/test/setup.ts` that calls `cleanup()` after each test).
-- Database/API integration tests: use `startEmbeddedDatabase()` from
-  `@kismet/database/testing` and `runMigrations(pool)` from `@kismet/database/migrator` in
+- Database/API integration tests: use `startEmbeddedDatabase()` from `@kismet/database/testing`
+  and `runMigrations(pool)` from `@kismet/database/migrator` in
   `beforeAll` with a generous timeout (120 s); always stop the database in `afterAll`.
 - Do not mock the database when a real embedded PostgreSQL can prove the behaviour. Do not
   stub an external service and call it verified.

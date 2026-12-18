@@ -3,10 +3,11 @@
 Base URL (local direct): `http://localhost:4000` · all product routes are under `/api/v1`.
 Health routes are outside the version prefix so probes stay stable across API versions.
 
-**Phase 2 status**: health/readiness, identity (register, email verification, login, logout,
-password reset/change), server-side sessions, profiles, privacy, avatar upload, data export
-and account deletion are implemented and tested. Passkeys (`/passkeys/*`) are **planned**, not
-implemented.
+**Phase 3 status**: Phase 2 identity, sessions, profiles, privacy, avatar upload, data export
+and account deletion remain implemented and tested. Phase 3 adds `GET /api/v1/rtc/ice-servers`
+and the 1:1 call signaling events on the Socket.IO connection (see
+[WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md)). There are no HTTP endpoints for call signaling.
+Passkeys (`/passkeys/*`) are **planned**, not implemented.
 
 ## Envelopes
 
@@ -192,12 +193,43 @@ createdAt }] }` (last 50 captured messages). `delivered` is always `false` for t
 { "error": { "code": "RATE_LIMITED", "message": "Too many requests. Try again in 1 minute.", "requestId": "…" } }
 ```
 
+## RTC ICE configuration (Phase 3)
+
+`GET /api/v1/rtc/ice-servers` — session-cookie authenticated (`UNAUTHENTICATED` without a
+valid session). No CSRF header is needed for GET. Response headers include
+`Cache-Control: no-store`. The endpoint is rate limited by the global API limit.
+
+```jsonc
+// 200
+{
+  "data": {
+    "iceServers": [
+      { "urls": ["stun:stun.example.org:3478"] },
+      {
+        "urls": ["turn:turn.example.org:3478?transport=udp"],
+        "username": "1766000000:u3f9a1c2b7d4e",
+        "credential": "base64-hmac-sha1",
+      },
+    ],
+    "iceTransportPolicy": "relay", // 'relay' (default) or 'all'
+    "ttlSeconds": 3600,
+  },
+}
+```
+
+- TURN entries are omitted when `TURN_URLS` is empty (local stack without TURN).
+- TURN credentials are short-lived REST-style HMAC credentials. The username label is
+  `u` plus the first 12 hex characters of `sha256(userId)`, never the raw user id. The static
+  secret never leaves the server.
+- `iceTransportPolicy` mirrors `ICE_TRANSPORT_POLICY`. The default is `relay`; operators opt
+  down with `ICE_TRANSPORT_POLICY=all`. See [WEBRTC.md](WEBRTC.md) and
+  [ADR-0012](docs/adr/0012-call-signaling-and-webrtc.md).
+
 ## Planned route map (by phase)
 
 | Phase         | Routes                                                                                                                                                                                                                            |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2 Passkeys    | `POST /api/v1/auth/passkeys/register/options`, `/register/verify`, `/login/options`, `/login/verify` (WebAuthn; schema table `webauthn_credentials` exists — **not implemented, Planned**)                                        |
-| 3 WebRTC      | `GET /api/v1/rtc/ice-servers` (STUN/TURN config + time-limited TURN credentials)                                                                                                                                                  |
 | 4 Matchmaking | `POST /api/v1/matchmaking/queue` (join), `DELETE /api/v1/matchmaking/queue` (leave), `POST /api/v1/matchmaking/:matchId/skip` (or Socket.IO events only)                                                                          |
 | 5 Social      | `GET/POST /api/v1/friends/*`, `GET/POST /api/v1/conversations/*/messages`, `GET /api/v1/discovery/*`, `GET /api/v1/notifications`, `POST /api/v1/notifications/read`                                                              |
 | 6 Rooms       | `GET/POST /api/v1/rooms`, `GET/PATCH /api/v1/rooms/:id`, `POST /api/v1/rooms/:id/join`, `/invite`, `/members`, `/bans`, `POST /api/v1/rooms/:id/token` (SFU token), `GET/POST /api/v1/communities/*`, `GET/POST /api/v1/events/*` |

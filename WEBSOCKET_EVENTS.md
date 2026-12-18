@@ -31,7 +31,55 @@ receives the connect ack and the `hello` event carrying the member's username.
 `hello`/`presence:ping` are plain Socket.IO events; the enveloped event catalogue below is
 reserved for Phase 3 onwards.
 
-## Wire contract (defined in `@kismet/realtime`, enforced from Phase 3)
+## Phase 3 status — 1:1 call signaling
+
+The gateway now handles 1:1 call signaling as named Socket.IO events on the same
+session-authenticated connection. Every client event is validated with a Zod schema from
+`@kismet/validation` and authorized against the PostgreSQL `calls` row. Each event answers
+with an ack: `{ ok: true, callId? }` or `{ ok: false, error: { code, message } }` (`code` is
+one of the shared error codes such as `VALIDATION_ERROR`, `FORBIDDEN`, `NOT_FOUND`,
+`CONFLICT`, `RATE_LIMITED`, `UNAUTHENTICATED`).
+
+| Direction       | Event                | Payload                                                      | Who / when                                                                                                                                 |
+| --------------- | -------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| client → server | `call.invite`        | `{ calleeUsername }`                                         | any member; target must be an active, callable profile; not self; neither side in an active call                                           |
+| client → server | `call.accept`        | `{ callId }`                                                 | callee, while `ringing`                                                                                                                    |
+| client → server | `call.reject`        | `{ callId }`                                                 | callee, while `ringing`                                                                                                                    |
+| client → server | `call.cancel`        | `{ callId }`                                                 | caller, while `ringing`                                                                                                                    |
+| client → server | `call.offer`         | `{ callId, sdp }`                                            | caller, while `accepted` (SDP ≤ 20,000 chars, `type: 'offer'`)                                                                             |
+| client → server | `call.answer`        | `{ callId, sdp }`                                            | callee, while `accepted` (SDP ≤ 20,000 chars, `type: 'answer'`)                                                                            |
+| client → server | `call.ice`           | `{ callId, candidate }`                                      | either participant, while `accepted`; candidate string ≤ 4,096 chars, `sdpMid` ≤ 64 chars, other fields ≤ 256 chars                        |
+| client → server | `call.rejoin`        | `{ callId }`                                                 | callee, while `accepted`; asks the caller to rebuild the connection                                                                        |
+| client → server | `call.hangup`        | `{ callId }`                                                 | either participant, while `ringing` or `accepted`                                                                                          |
+| server → client | `call.incoming`      | `{ callId, from: { id, username, displayName, avatarUrl } }` | both participants when an invite is created                                                                                                |
+| server → client | `call.accepted`      | `{ callId }`                                                 | both participants when the callee accepts                                                                                                  |
+| server → client | `call.rejected`      | `{ callId }`                                                 | both participants when the callee declines                                                                                                 |
+| server → client | `call.cancelled`     | `{ callId }`                                                 | both participants when the caller cancels                                                                                                  |
+| server → client | `call.offer`         | `{ callId, sdp }`                                            | relayed to the callee                                                                                                                      |
+| server → client | `call.answer`        | `{ callId, sdp }`                                            | relayed to the caller                                                                                                                      |
+| server → client | `call.ice`           | `{ callId, candidate }`                                      | relayed to the other participant                                                                                                           |
+| server → client | `call.peer_rejoined` | `{ callId }`                                                 | caller, after the callee reconnected and sent `call.rejoin`                                                                                |
+| server → client | `call.active`        | `{ callId, role, status, peer }`                             | on connect, if the member has an active call (restores it after a page refresh)                                                            |
+| server → client | `call.ended`         | `{ callId, reason }`                                         | both participants; reason is `hangup`, `rejected`, `cancelled`, `no_answer`, `peer_left`, `session_ended`, `session_expired` or `replaced` |
+
+Rules:
+
+- Sockets join the `user:<uuid>` room for their own user id on connect; server events go only
+  to the two participants' `user:` rooms. No client can join another user's room.
+- A non-participant gets `FORBIDDEN`; an unknown call id gets `NOT_FOUND`; a wrong role (for
+  example `call.offer` from the callee) gets `FORBIDDEN`; a wrong call state gets `CONFLICT`.
+- In-memory per-user rate limits (sliding window): 120 events per 10 s overall, 10 invites per
+  minute, 80 ICE candidates per 10 s. Over the limit returns `RATE_LIMITED` without ending
+  the call.
+- Each event re-checks that the socket's session is still active. On logout, revocation or
+  expiry, the session's sockets are closed and its active call ends with `session_ended` or
+  `session_expired`. A 15 s background sweep also closes sockets whose sessions expired.
+- Timers: ring timeout 60 s (`no_answer`); disconnect grace 15 s (`peer_left`). A disconnect
+  during a call that reconnects within 15 s keeps the call alive so the client can rejoin.
+- No SDP, ICE candidates, audio or video are stored server-side. The `calls` row holds
+  participants, status, end reason and timestamps only.
+
+## Wire contract (reserved for later phases, in `@kismet/realtime`)
 
 Every **client → server** event payload is an envelope:
 
@@ -65,17 +113,7 @@ injection:
 or ownership from PostgreSQL (never from client-supplied ids). Leave channels on disconnect,
 block, kick, restriction or match end.
 
-## Planned event catalogue (names reserved; not implemented until the listed phase)
-
-### Phase 3 — Gateway + WebRTC signaling
-
-- Client → server: `rtc.offer`, `rtc.answer`, `rtc.ice_candidate`, `rtc.renegotiate`,
-  `rtc.device_changed` (notification only), `call.end`.
-- Server → client: `rtc.offer`, `rtc.answer`, `rtc.ice_candidate`, `rtc.peer_state`
-  (`connected`/`disconnected`/`failed`), `rtc.ice_restart_requested`, `call.ended`.
-- Signaling payloads carry SDP/ICE only for the active match; no private profile data.
-- Handshake: authenticate with the session cookie during the Socket.IO handshake; reject
-  unauthenticated sockets. Per-socket and per-event rate limits.
+## Planned event catalogue (later phases)
 
 ### Phase 4 — Matchmaking
 
@@ -105,7 +143,20 @@ block, kick, restriction or match end.
 - Namespace `/admin`, admin-authenticated. `admin.queue.updated`, `admin.health.updated`.
   Admin events are never sent on the member namespace.
 
-## Client usage (planned)
+## Client usage (Phase 3, implemented in `apps/web/src/lib/call.tsx`)
+
+```ts
+const socket = io({
+  path: '/socket.io',
+  withCredentials: true,
+  transports: ['websocket', 'polling'],
+});
+socket.timeout(8000).emit('call.invite', { calleeUsername: 'noah' }, (error, ack) => {
+  /* ack: { ok: true, callId } | { ok: false, error } */
+});
+```
+
+## Client usage (reserved envelope form, later phases)
 
 ```ts
 // Phase 3+ sketch
