@@ -104,6 +104,19 @@ export type EnforceRestrictionInput = z.infer<typeof enforceRestrictionSchema>;
 export const caseQueueQuerySchema = z.object({
   status: z.enum(CASE_STATUSES).optional(),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+  category: z
+    .enum([
+      'harassment',
+      'impersonation',
+      'spam',
+      'suspicious_behavior',
+      'sexual_content',
+      'hate_speech',
+      'violence_threats',
+      'other',
+    ])
+    .optional(),
+  assigned: z.enum(['any', 'me', 'unassigned']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type CaseQueueQuery = z.infer<typeof caseQueueQuerySchema>;
@@ -114,8 +127,12 @@ export const appealQueueQuerySchema = z.object({
 });
 
 export const auditLogQuerySchema = z.object({
+  actor: z.string().trim().max(100).optional(),
+  target: z.string().trim().max(100).optional(),
   action: z.string().trim().max(100).optional(),
   entityType: z.string().trim().max(100).optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 

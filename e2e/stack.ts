@@ -34,7 +34,8 @@ async function waitFor(url: string, label: string, timeoutMs = 60_000): Promise<
 
 /**
  * Boots a self-contained local stack: embedded PostgreSQL (migrated + seeded),
- * the API on :4000 with the console email transport, and the web dev server on :3000.
+ * the API on :4000 with the console email transport, the member web dev server on :3000,
+ * and the separate admin console on :3001 under /admin/.
  * Used by the Playwright global setup and by `npm run stack:local`.
  */
 export async function startStack(): Promise<LocalStack> {
@@ -69,7 +70,9 @@ export async function startStack(): Promise<LocalStack> {
       API_PORT: '4000',
       LOG_LEVEL: 'warn',
       DATABASE_URL: embedded.connectionString,
-      CORS_ORIGINS: process.env.E2E_CORS_ORIGINS ?? 'http://localhost:3000,http://127.0.0.1:3000',
+      CORS_ORIGINS:
+        process.env.E2E_CORS_ORIGINS ??
+        'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001',
       APP_PUBLIC_URL: 'http://localhost:3000',
       EMAIL_TRANSPORT: 'console',
       UPLOAD_DIR: uploadDir,
@@ -105,8 +108,25 @@ export async function startStack(): Promise<LocalStack> {
   children.push(web);
   capture(web, 'web');
 
+  const admin = spawn(
+    join(ROOT, 'node_modules/.bin/vite'),
+    ['--host', '0.0.0.0', '--port', '3001', '--strictPort'],
+    {
+      cwd: join(ROOT, 'apps/admin'),
+      env: {
+        ...process.env,
+        VITE_API_URL: '',
+        VITE_DEV_API_PROXY: 'http://127.0.0.1:4000',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+  children.push(admin);
+  capture(admin, 'admin');
+
   await waitFor('http://127.0.0.1:4000/healthz', 'API');
   await waitFor('http://localhost:3000/', 'Web app');
+  await waitFor('http://localhost:3001/admin/', 'Admin app');
 
   // Lets browser tests seed safety fixtures (for example a restriction to appeal) in the
   // same throwaway database. The file is inside gitignored test-results/ and removed on stop.

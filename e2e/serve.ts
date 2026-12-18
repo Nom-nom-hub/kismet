@@ -8,8 +8,10 @@ import { startStack, stopStack } from './stack.js';
 async function main(): Promise<void> {
   const stack = await startStack();
   console.info('[stack] API:  http://localhost:4000');
-  console.info('[stack] Web:  http://localhost:3000');
+  console.info('[stack] Web:   http://localhost:3000');
+  console.info('[stack] Admin: http://localhost:3001/admin/');
   console.info('[stack] Demo login: mira@kismet.local / kismet-demo-password');
+  console.info('[stack] Staff login (non-production): moderator@kismet.local / admin@kismet.local');
   console.info(
     '[stack] Email transport: console (messages go to /api/v1/dev/inbox and the API log)',
   );

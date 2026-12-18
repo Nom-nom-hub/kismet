@@ -104,6 +104,10 @@ const baseServerConfigSchema = z.object({
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(5).max(525600).default(1440),
 
+  /** Admin console sessions are separate from member sessions and shorter lived. */
+  ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(12),
+  ADMIN_SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+
   /** Email adapter: `console` logs messages locally; `smtp` sends through EMAIL_SMTP_URL. */
   EMAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
   EMAIL_FROM: z.string().min(3).max(200).default('Kismet <no-reply@kismet.local>'),

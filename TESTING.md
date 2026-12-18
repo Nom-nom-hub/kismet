@@ -19,15 +19,18 @@ Run one workspace: `npm run test -w @kismet/ui`, `npm run test -w @kismet/api`, 
 ### Local stack and browser testing
 
 - `npm run stack:local` boots a throwaway embedded PostgreSQL 19 (migrated and seeded), the
-  API on `http://localhost:4000` with `EMAIL_TRANSPORT=console`, and the web dev server on
-  `http://localhost:3000`. Open `http://localhost:3000`; demo login is `mira@kismet.local` /
-  `kismet-demo-password`. Verification and reset links are not emailed; the UI shows them as
+  API on `http://localhost:4000` with `EMAIL_TRANSPORT=console`, the member web dev server on
+  `http://localhost:3000`, and the separate admin console on `http://localhost:3001/admin/`.
+  Demo member login is `mira@kismet.local` / `kismet-demo-password`; local staff logins
+  (non-production seed only) are `moderator@kismet.local` and `admin@kismet.local` with the
+  same demo password. Verification and reset links are not emailed; the UI shows them as
   "Local development mode: no email was sent." (also listed at `GET /api/v1/dev/inbox`).
-- `npm run test:e2e` runs the Playwright specs (`e2e/auth-flow.spec.ts`,
-  `e2e/call-flow.spec.ts` and `e2e/match-flow.spec.ts`) against the same embedded stack. `e2e/global-setup.ts` calls
-  `startStack()` (`e2e/stack.ts`) to boot it and waits for API + web, then
-  `global-teardown.ts` stops child processes and the database. It needs Playwright's
-  Chromium and its system libraries (`npx playwright install --with-deps chromium`).
+- `npm run test:e2e` runs the Playwright specs (`e2e/admin-flow.spec.ts`, `e2e/safety-flow.spec.ts`,
+  `e2e/auth-flow.spec.ts`, `e2e/call-flow.spec.ts`, `e2e/match-flow.spec.ts`, etc.) against the
+  same embedded stack. `e2e/global-setup.ts` calls `startStack()` (`e2e/stack.ts`) to boot it
+  and waits for API + web + admin, then `global-teardown.ts` stops child processes and the
+  database. It needs Playwright's Chromium and its system libraries
+  (`npx playwright install --with-deps chromium`).
 - `npm run screenshots` (`e2e/screenshots.ts`) boots the same stack and captures the Phase 2
   screens at 390 x 844 and 1440 x 900 into `docs/screenshots/phase-2/`.
 - The local stack has no TURN relay, so it sets `ICE_TRANSPORT_POLICY=all` with empty
@@ -70,7 +73,7 @@ Run one workspace: `npm run test -w @kismet/ui`, `npm run test -w @kismet/api`, 
 | `@kismet/ui`          | 32    | Button, Input/Textarea/Select, Badge/PresenceDot, Avatar initials/image, Panel, Dialog (open/Escape/overlay/focus restore/actions), Menu (select/arrows/Escape/outside click), Toast (show/dismiss/auto-dismiss/provider guard), NavBar, ProfileCard, VideoTile (states, camera off, video element, quality, muted), ChatComposer (send/Enter/Shift+Enter/disabled), ChatPanel, Spinner/Skeleton/Loading/Empty/Error states, brand components, `cn`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `@kismet/api`         | 32    | Phase 1: error helper unit tests (5); injected requests: liveness, API health, verbose checks with real PostgreSQL, readiness 200/503 (DB down, Redis down), validation 400 envelope + request id echo, unsafe request-id rejection, 404 envelope, security headers + CORS allow/deny + preflight + no-store, rate limit 429 envelope (8). Phase 2 (`identity.test.ts`, 19): registration validation (underage, missing consent, weak/common password, reserved username), verify flow + token reuse, generic duplicate-email 201 + duplicate username 409, consent/age columns + audit rows, Origin rejection, CSRF double-submit, logout, session list/revoke one/revoke-all, idle timeout revocation, auth route rate limit, password reset single-use + session revocation, password change revoking other sessions, profile validation + interests/languages, visibility rules (members/private/friends/public) + private-field absence + block + hidden online status, avatar upload/serve/remove + type/readability/size checks, suspension/ban/status enforcement revoking sessions and blocking login, export without secrets, soft-delete/anonymise, Socket.IO handshake auth |
 | `@kismet/web`         | 12    | Phase 1: landing renders brand promise + real health call/status, API unreachable state, style guide renders live components, not-found route (4). Phase 2 (`identity.test.tsx`, 8): guest redirect from protected route, generic login error, unverified-email resend link, email verification from URL token, registration blocked without consent/age checkboxes, forgot-password honest dev-mode notice + dev link, public profile renders allowlisted fields only, neutral empty state on 404 (4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `@kismet/admin`       | 2     | Admin scaffold renders planned modules + API status, API unreachable state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `@kismet/admin`       | 7     | Staff sign-in screen for unauthenticated visitors; moderator overview with real queue data; role-denied metrics screen; router base-path/params helpers; admin permission matrix; formatting/status helpers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Totals (Phase 3, 2026-12-18): **15 workspaces, 22 test files, 214 tests** — `npm run test`
 passed (exit 0). (`@kismet/api` 49, `@kismet/web` 23, `@kismet/config` 12, `@kismet/database`
@@ -291,3 +294,44 @@ Not run / requires external setup:
   honest default; the test adapter is covered by integration tests).
 - Moderator/admin UI (Phase 8; moderator API covered by integration tests).
 - Local Chromium/Playwright (runs on GitHub Actions).
+
+## Phase 8 — admin console
+
+Local sandbox checks (run and passing): `npm run format`, `npm run format:check`,
+`npm run lint` (0 errors), `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
+The admin Vite dev server was also checked to serve `/admin/`, `/admin/cases`, deep case
+paths and `/admin/metrics` with the SPA entry. Chromium/Playwright could not run locally.
+
+- `apps/api/src/__tests__/admin.test.ts` — **8 integration tests** on real embedded PostgreSQL:
+  staff login vs member denial, separate admin cookies, member/admin cookie isolation, CSRF
+  requirement, audit writes for login/failure/denial/logout, **every admin route** returning
+  401 without an admin session or with only a member cookie, moderator 403 on admin-only
+  routes (`metrics:read`, `oversight:write`), session revocation after staff role loss, case
+  queue filters + assign/note/transition/enforce/lift/close workflow + audit filters, appeal
+  detail with original case/restriction, uphold and overturn restored state, user search and
+  detail with profile/restriction/cases/audits, rooms/events oversight and admin-only
+  close/cancel with audit and event cancellation, real metrics counts and honest health
+  (`redis: skipped`, age provider `none`, LiveKit off).
+- `@kismet/database` — migration count updated to **41 tables** (`0007_admin_sessions.sql`),
+  staff seed count updated to 5 users outside production, and `isStaffSeedAllowed` production
+  guard assertions.
+- `@kismet/admin` — **7 tests**: unauthenticated staff sign-in screen, moderator overview with
+  real queue data, role-denied metrics screen, base-path router helpers, permission matrix,
+  formatting helpers.
+- `e2e/admin-flow.spec.ts` — Playwright browser flow (run on CI only): member denied at staff
+  sign-in, moderator signs in, opens the seeded case from the queue, assigns to self, adds a
+  note, applies a feature restriction, closes with a resolution, opens the seeded appeal
+  fixture, checks original case/restriction, overturns with a reason and sees the restored
+  banner, verifies the restriction row was lifted by the moderator, opens `/admin/metrics`
+  and sees the role-denied screen, then filters the audit log by actor/action. Fixtures and
+  seeded case mutations are cleaned up in `finally`.
+- `npm run screenshots:admin` writes Phase 8 screens to `docs/screenshots/phase-8/` at
+  1440×900 plus 1920×1080 wide overview and case detail views.
+
+Not run / requires external setup:
+
+- Local Chromium/Playwright and screenshot capture (run on GitHub Actions).
+- Real LiveKit room end on admin room close (no LiveKit/SFU in the sandbox; adapter call is
+  best-effort and covered only by unconfigured/boundary tests), real SMTP and real age
+  provider still not configured.
+- Role-management UI/API (not in Phase 8 scope; no endpoint exists).

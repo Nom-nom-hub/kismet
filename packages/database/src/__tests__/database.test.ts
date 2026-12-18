@@ -9,7 +9,7 @@ import {
 } from '../index.js';
 import * as s from '../schema/index.js';
 import { runMigrations } from '../migrator.js';
-import { SEED_IDS, seedDatabase } from '../seed.js';
+import { SEED_IDS, isStaffSeedAllowed, seedDatabase } from '../seed.js';
 import { startEmbeddedDatabase, type EmbeddedDatabase } from '../testing.js';
 
 let embedded: EmbeddedDatabase;
@@ -57,7 +57,7 @@ describe('migrations', () => {
       "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
     );
     const tables = result.rows.map((row) => row.table_name);
-    expect(tables).toHaveLength(40);
+    expect(tables).toHaveLength(41);
     expect(tables).toEqual(
       expect.arrayContaining([
         'users',
@@ -96,6 +96,7 @@ describe('migrations', () => {
         'audit_logs',
         'appeals',
         'age_assurance_checks',
+        'admin_sessions',
       ]),
     );
   });
@@ -128,7 +129,9 @@ describe('migrations', () => {
 describe('seed', () => {
   it('inserts demo data and is idempotent', async () => {
     const first = await seedDatabase(db, { demoPassword: 'kismet-demo-password' });
-    expect(first.users).toBe(3);
+    expect(first.users).toBe(5);
+    expect(isStaffSeedAllowed({ NODE_ENV: 'production' })).toBe(false);
+    expect(isStaffSeedAllowed({ NODE_ENV: 'test' })).toBe(true);
     expect(first.interests).toBe(16);
     expect(first.communities).toBe(1);
     expect(first.rooms).toBe(1);

@@ -15,6 +15,8 @@ export const SEED_IDS = {
     mira: '00000000-0000-4000-8000-000000000001',
     noah: '00000000-0000-4000-8000-000000000002',
     kai: '00000000-0000-4000-8000-000000000003',
+    moderator: '00000000-0000-4000-8000-000000000004',
+    admin: '00000000-0000-4000-8000-000000000005',
   },
   community: '10000000-0000-4000-8000-000000000001',
   room: '20000000-0000-4000-8000-000000000001',
@@ -143,6 +145,13 @@ export interface SeedSummary {
 
 export interface SeedOptions {
   demoPassword?: string;
+  /** Staff demo accounts are seeded only when this is true (never in production). */
+  includeStaff?: boolean;
+}
+
+/** Staff demo accounts exist only outside production, even if demo data seeding is overridden. */
+export function isStaffSeedAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV !== 'production';
 }
 
 export async function seedDatabase(db: Database, options: SeedOptions = {}): Promise<SeedSummary> {
@@ -150,6 +159,8 @@ export async function seedDatabase(db: Database, options: SeedOptions = {}): Pro
     options.demoPassword ?? process.env.SEED_DEMO_PASSWORD ?? 'kismet-demo-password';
   const passwordHash = await hashPassword(demoPassword);
   const ids = SEED_IDS;
+  const includeStaff =
+    (options.includeStaff ?? true) && isStaffSeedAllowed() && process.env.NODE_ENV !== 'production';
 
   await db
     .insert(s.interests)
@@ -189,6 +200,28 @@ export async function seedDatabase(db: Database, options: SeedOptions = {}): Pro
         dateOfBirth: '1998-02-17',
         emailVerifiedAt: new Date('2026-01-07T10:00:00Z'),
       },
+      ...(includeStaff
+        ? [
+            {
+              id: ids.users.moderator,
+              email: 'moderator@kismet.local',
+              username: 'moderator',
+              passwordHash,
+              role: 'moderator' as const,
+              dateOfBirth: '1992-03-08',
+              emailVerifiedAt: new Date('2026-01-08T10:00:00Z'),
+            },
+            {
+              id: ids.users.admin,
+              email: 'admin@kismet.local',
+              username: 'admin',
+              passwordHash,
+              role: 'admin' as const,
+              dateOfBirth: '1990-07-21',
+              emailVerifiedAt: new Date('2026-01-09T10:00:00Z'),
+            },
+          ]
+        : []),
     ])
     .onConflictDoNothing();
 
@@ -220,6 +253,26 @@ export async function seedDatabase(db: Database, options: SeedOptions = {}): Pro
         city: 'Osaka',
         timezone: 'Asia/Tokyo',
       },
+      ...(includeStaff
+        ? [
+            {
+              userId: ids.users.moderator,
+              displayName: 'Morgan Reed',
+              bio: 'Kismet moderation team (local demo account).',
+              countryCode: 'PT',
+              city: 'Lisbon',
+              timezone: 'Europe/Lisbon',
+            },
+            {
+              userId: ids.users.admin,
+              displayName: 'Avery Stone',
+              bio: 'Kismet operations admin (local demo account).',
+              countryCode: 'PT',
+              city: 'Lisbon',
+              timezone: 'Europe/Lisbon',
+            },
+          ]
+        : []),
     ])
     .onConflictDoNothing();
 
@@ -237,7 +290,12 @@ export async function seedDatabase(db: Database, options: SeedOptions = {}): Pro
 
   await db
     .insert(s.userPreferences)
-    .values([{ userId: ids.users.mira }, { userId: ids.users.noah }, { userId: ids.users.kai }])
+    .values([
+      { userId: ids.users.mira },
+      { userId: ids.users.noah },
+      { userId: ids.users.kai },
+      ...(includeStaff ? [{ userId: ids.users.moderator }, { userId: ids.users.admin }] : []),
+    ])
     .onConflictDoNothing();
 
   await db
@@ -246,6 +304,12 @@ export async function seedDatabase(db: Database, options: SeedOptions = {}): Pro
       { userId: ids.users.mira, regionPreference: 'any' },
       { userId: ids.users.noah, regionPreference: 'any' },
       { userId: ids.users.kai, regionPreference: 'any' },
+      ...(includeStaff
+        ? [
+            { userId: ids.users.moderator, regionPreference: 'any' as const },
+            { userId: ids.users.admin, regionPreference: 'any' as const },
+          ]
+        : []),
     ])
     .onConflictDoNothing();
 
@@ -552,9 +616,14 @@ async function main(): Promise<void> {
   const pool: DatabasePool = createDatabasePool({ connectionString, max: 2 });
   try {
     const db = createDb(pool);
-    const summary = await seedDatabase(db, { demoPassword: env.SEED_DEMO_PASSWORD });
+    const summary = await seedDatabase(db, {
+      demoPassword: env.SEED_DEMO_PASSWORD,
+      includeStaff: env.NODE_ENV !== 'production',
+    });
     console.info('[seed] Done. Row counts:', JSON.stringify(summary));
-    console.info('[seed] Demo login: mira@kismet.local / noah@kismet.local / kai@kismet.local');
+    console.info(
+      '[seed] Demo login: mira@kismet.local / noah@kismet.local / kai@kismet.local; staff (non-production only): moderator@kismet.local / admin@kismet.local',
+    );
     console.info('[seed] Demo password comes from SEED_DEMO_PASSWORD (local development only).');
   } finally {
     await pool.end();

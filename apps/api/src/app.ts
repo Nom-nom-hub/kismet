@@ -23,6 +23,7 @@ import { registerProfileRoutes } from './routes/profiles.js';
 import { registerSocialRoutes } from './routes/social.js';
 import { registerSafetyRoutes } from './routes/safety.js';
 import { registerModerationRoutes } from './routes/moderation.js';
+import { registerAdminRoutes } from './routes/admin.js';
 import { registerMessagingRoutes } from './routes/messaging.js';
 import { registerRoomsRoutes } from './routes/rooms.js';
 import { registerEventsRoutes } from './routes/events.js';
@@ -48,6 +49,9 @@ import {
   type AgeAssuranceProvider,
 } from './services/age-assurance.js';
 import { createTrustService } from './services/trust-service.js';
+import { createAdminAuthService } from './services/admin-auth-service.js';
+import { createAdminService } from './services/admin-service.js';
+import { registerAdminAuthPlugin } from './plugins/admin-auth.js';
 
 export interface BuildAppOptions {
   config: ServerConfig;
@@ -288,8 +292,18 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
       : {}),
   });
 
+  const adminAuthService = createAdminAuthService(ctx);
+  const adminService = createAdminService({
+    ctx,
+    redis,
+    hub,
+    livekit,
+    notifications: notificationService,
+  });
+
   // --- Session cookies, origin validation, CSRF helpers ----------------------
   await registerAuthPlugin(app, { config, authService });
+  await registerAdminAuthPlugin(app, { config, adminAuthService });
 
   // --- Routes ----------------------------------------------------------------
   await registerHealthRoutes(app, { config, pool, redis });
@@ -299,6 +313,7 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await registerSocialRoutes(app, { ctx, socialService });
   await registerSafetyRoutes(app, { ctx, trustService, ageAssurance: ageAssuranceService });
   await registerModerationRoutes(app, { ctx, trustService });
+  await registerAdminRoutes(app, { ctx, adminAuthService, adminService, trustService });
   await registerMessagingRoutes(app, { ctx, messagingService });
   await registerRoomsRoutes(app, { ctx, roomsService });
   await registerEventsRoutes(app, { ctx, eventsService });

@@ -1,7 +1,9 @@
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   ERROR_CODES,
   type ActiveRestriction,
+  type AdminAppealDetail,
   type AuditLogItem,
   type ModerationCaseDetail,
   type ModerationCaseListItem,
@@ -66,6 +68,7 @@ function toRestriction(row: RestrictionRow): ActiveRestriction {
     startsAt: row.startsAt.toISOString(),
     expiresAt: row.expiresAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
+    liftedAt: row.liftedAt?.toISOString() ?? null,
   };
 }
 
@@ -141,8 +144,15 @@ export function createTrustService(deps: {
     return row ?? null;
   }
 
-  async function listAppeals(filter: { userId?: string; status?: string; limit: number }) {
+  async function listAppeals(filter: {
+    appealId?: string;
+    userId?: string;
+    status?: string;
+    limit: number;
+  }) {
+    const deciders = alias(users, 'deciders');
     const conditions = [];
+    if (filter.appealId) conditions.push(eq(appeals.id, filter.appealId));
     if (filter.userId) conditions.push(eq(appeals.userId, filter.userId));
     if (filter.status) conditions.push(sql`${appeals.status}::text = ${filter.status}`);
     const rows = await db
@@ -151,11 +161,15 @@ export function createTrustService(deps: {
         username: users.username,
         displayName: profiles.displayName,
         restriction: accountRestrictions,
+        caseSummary: moderationCases.summary,
+        decidedByUsername: deciders.username,
       })
       .from(appeals)
       .leftJoin(users, eq(users.id, appeals.userId))
       .leftJoin(profiles, eq(profiles.userId, appeals.userId))
       .leftJoin(accountRestrictions, eq(accountRestrictions.id, appeals.restrictionId))
+      .leftJoin(moderationCases, eq(moderationCases.id, appeals.caseId))
+      .leftJoin(deciders, eq(deciders.id, appeals.decidedById))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(appeals.createdAt))
       .limit(filter.limit);
@@ -163,6 +177,8 @@ export function createTrustService(deps: {
       mapAppeal(row.appeal, {
         username: row.username ?? undefined,
         displayName: row.displayName ?? undefined,
+        caseSummary: row.caseSummary ?? null,
+        decidedByUsername: row.decidedByUsername ?? null,
         restriction: row.restriction
           ? {
               id: row.restriction.id,
@@ -178,21 +194,25 @@ export function createTrustService(deps: {
   }
 
   async function getCaseDetail(caseId: string): Promise<ModerationCaseDetail> {
+    const assignedModerator = alias(users, 'assigned_moderator');
     const [row] = await db
       .select({
         moderationCase: moderationCases,
         subjectUsername: users.username,
+        assignedModeratorUsername: assignedModerator.username,
       })
       .from(moderationCases)
       .leftJoin(users, eq(users.id, moderationCases.subjectUserId))
+      .leftJoin(assignedModerator, eq(assignedModerator.id, moderationCases.assignedModeratorId))
       .where(eq(moderationCases.id, caseId))
       .limit(1);
     if (!row) throw new AppError(ERROR_CODES.NOT_FOUND, 'Moderation case not found.');
     const caseRow = row.moderationCase;
 
     const reportRows = await db
-      .select()
+      .select({ report: reports, reporterUsername: users.username })
       .from(reports)
+      .leftJoin(users, eq(users.id, reports.reporterId))
       .where(eq(reports.caseId, caseId))
       .orderBy(desc(reports.createdAt));
     const actionRows = await db
@@ -232,6 +252,7 @@ export function createTrustService(deps: {
         id: entry.action.id,
         actionType: entry.action.actionType,
         moderatorId: entry.action.moderatorId,
+        moderatorUsername: entry.authorUsername ?? null,
         reason: entry.action.reason,
         notes: entry.action.notes,
         metadata: entry.action.metadata,
@@ -247,8 +268,9 @@ export function createTrustService(deps: {
         subjectUserId: caseRow.subjectUserId,
         subjectUsername: row.subjectUsername ?? null,
         assignedModeratorId: caseRow.assignedModeratorId,
+        assignedModeratorUsername: row.assignedModeratorUsername ?? null,
         reportCount: reportRows.length,
-        categories: [...new Set(reportRows.map((report) => report.category))],
+        categories: [...new Set(reportRows.map((row) => row.report.category))],
         openAppeals: appealRows.filter(
           (appeal) => appeal.status === 'submitted' || appeal.status === 'under_review',
         ).length,
@@ -257,15 +279,16 @@ export function createTrustService(deps: {
         closedAt: caseRow.closedAt?.toISOString() ?? null,
         resolution: caseRow.resolution,
       },
-      evidence: reportRows.map((report) => ({
-        reportId: report.id,
-        category: report.category,
-        contextType: report.contextType,
-        contextId: report.contextId,
-        snapshot: report.contextSnapshot,
-        reporterId: report.reporterId,
-        description: report.description,
-        createdAt: report.createdAt.toISOString(),
+      evidence: reportRows.map((row) => ({
+        reportId: row.report.id,
+        category: row.report.category,
+        contextType: row.report.contextType,
+        contextId: row.report.contextId,
+        snapshot: row.report.contextSnapshot,
+        reporterId: row.report.reporterId,
+        reporterUsername: row.reporterUsername ?? null,
+        description: row.report.description,
+        createdAt: row.report.createdAt.toISOString(),
       })),
       notes,
       actions,
@@ -524,6 +547,36 @@ export function createTrustService(deps: {
       return listAppeals(query);
     },
 
+    async getAppealDetailForAdmin(appealId: string): Promise<AdminAppealDetail> {
+      const [appeal] = await listAppeals({ appealId, limit: 1 });
+      if (!appeal) throw new AppError(ERROR_CODES.NOT_FOUND, 'Appeal not found.');
+      const [subjectRow] = await db
+        .select({
+          id: users.id,
+          username: users.username,
+          email: users.email,
+          status: users.status,
+          displayName: profiles.displayName,
+        })
+        .from(users)
+        .leftJoin(profiles, eq(profiles.userId, users.id))
+        .where(eq(users.id, appeal.userId))
+        .limit(1);
+      return {
+        appeal,
+        case: appeal.caseId ? await getCaseDetail(appeal.caseId) : null,
+        subject: subjectRow
+          ? {
+              id: subjectRow.id,
+              username: subjectRow.username,
+              email: subjectRow.email,
+              status: subjectRow.status,
+              displayName: subjectRow.displayName,
+            }
+          : null,
+      };
+    },
+
     async decideAppeal(
       moderatorId: string,
       appealId: string,
@@ -624,10 +677,19 @@ export function createTrustService(deps: {
 
     // --- Moderation cases ---------------------------------------------------
 
-    async listCases(query: CaseQueueQuery): Promise<ModerationCaseListItem[]> {
+    async listCases(query: CaseQueueQuery, viewerId?: string): Promise<ModerationCaseListItem[]> {
       const conditions = [];
       if (query.status) conditions.push(sql`mc.status::text = ${query.status}`);
       if (query.priority) conditions.push(sql`mc.priority::text = ${query.priority}`);
+      if (query.category) {
+        conditions.push(
+          sql`exists (select 1 from reports rc where rc.case_id = mc.id and rc.category::text = ${query.category})`,
+        );
+      }
+      if (query.assigned === 'unassigned') conditions.push(sql`mc.assigned_moderator_id is null`);
+      if (query.assigned === 'me' && viewerId) {
+        conditions.push(sql`mc.assigned_moderator_id = ${viewerId}::uuid`);
+      }
       const rows = rowsOf<{
         id: string;
         status: ModerationCaseListItem['status'];
@@ -636,6 +698,7 @@ export function createTrustService(deps: {
         subjectUserId: string | null;
         subjectUsername: string | null;
         assignedModeratorId: string | null;
+        assignedModeratorUsername: string | null;
         reportCount: number;
         categories: string[] | null;
         openAppeals: number;
@@ -647,6 +710,7 @@ export function createTrustService(deps: {
           select mc.id, mc.status::text as status, mc.priority::text as priority, mc.summary,
                  mc.subject_user_id as "subjectUserId", u.username as "subjectUsername",
                  mc.assigned_moderator_id as "assignedModeratorId",
+                 am.username as "assignedModeratorUsername",
                  (select count(*)::int from reports r where r.case_id = mc.id) as "reportCount",
                  (select array_agg(distinct r.category::text) from reports r where r.case_id = mc.id) as categories,
                  (select count(*)::int from appeals a where a.user_id = mc.subject_user_id
@@ -654,6 +718,7 @@ export function createTrustService(deps: {
                  mc.opened_at as "openedAt", mc.updated_at as "updatedAt", mc.closed_at as "closedAt"
           from moderation_cases mc
           left join users u on u.id = mc.subject_user_id
+          left join users am on am.id = mc.assigned_moderator_id
           where ${conditions.length > 0 ? sql.join(conditions, sql` and `) : sql`true`}
           order by case mc.priority when 'urgent' then 1 when 'high' then 2 when 'medium' then 3 else 4 end,
                    mc.opened_at desc
@@ -662,6 +727,7 @@ export function createTrustService(deps: {
       );
       return rows.map((row) => ({
         ...row,
+        assignedModeratorUsername: row.assignedModeratorUsername ?? null,
         reportCount: Number(row.reportCount),
         openAppeals: Number(row.openAppeals),
         categories: row.categories ?? [],
@@ -714,6 +780,7 @@ export function createTrustService(deps: {
         metadata: {
           assignedModeratorId: targetId,
           previousModeratorId: caseRow.assignedModeratorId,
+          targetUserId: caseRow.subjectUserId,
         },
       });
       return getCaseDetail(caseId);
@@ -751,7 +818,7 @@ export function createTrustService(deps: {
         entityId: caseId,
         ipHash: meta.ipHash,
         userAgent: meta.userAgent,
-        metadata: { noteId: action?.id ?? null },
+        metadata: { noteId: action?.id ?? null, targetUserId: caseRow.subjectUserId },
       });
       return getCaseDetail(caseId);
     },
@@ -813,7 +880,7 @@ export function createTrustService(deps: {
         entityId: caseId,
         ipHash: meta.ipHash,
         userAgent: meta.userAgent,
-        metadata: { from: caseRow.status, to: input.status },
+        metadata: { from: caseRow.status, to: input.status, targetUserId: caseRow.subjectUserId },
       });
       return getCaseDetail(caseId);
     },
@@ -1006,28 +1073,52 @@ export function createTrustService(deps: {
     },
 
     async listAuditLogs(query: {
+      actor?: string;
+      target?: string;
       action?: string;
       entityType?: string;
+      from?: string;
+      to?: string;
       limit: number;
     }): Promise<AuditLogItem[]> {
+      const actors = alias(users, 'actors');
       const conditions = [];
-      if (query.action) conditions.push(eq(auditLogs.action, query.action));
+      const like = (value: string) => `%${value.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      if (query.action) {
+        conditions.push(sql`${auditLogs.action} ilike ${like(query.action)}`);
+      }
       if (query.entityType) conditions.push(eq(auditLogs.entityType, query.entityType));
+      if (query.actor) {
+        const term = like(query.actor);
+        conditions.push(
+          sql`(${actors.username} ilike ${term} or ${actors.email} ilike ${term} or ${auditLogs.actorId}::text = ${query.actor})`,
+        );
+      }
+      if (query.target) {
+        const term = like(query.target);
+        conditions.push(
+          sql`(${auditLogs.entityId} ilike ${term} or ${auditLogs.metadata}::text ilike ${term})`,
+        );
+      }
+      if (query.from) conditions.push(gte(auditLogs.createdAt, new Date(query.from)));
+      if (query.to) conditions.push(lte(auditLogs.createdAt, new Date(query.to)));
       const rows = await db
-        .select()
+        .select({ log: auditLogs, actorUsername: actors.username })
         .from(auditLogs)
+        .leftJoin(actors, eq(actors.id, auditLogs.actorId))
         .where(conditions.length > 0 ? and(...conditions) : undefined)
         .orderBy(desc(auditLogs.id))
         .limit(query.limit);
       return rows.map((row) => ({
-        id: row.id,
-        actorId: row.actorId,
-        actorRole: row.actorRole,
-        action: row.action,
-        entityType: row.entityType,
-        entityId: row.entityId,
-        metadata: row.metadata,
-        createdAt: row.createdAt.toISOString(),
+        id: row.log.id,
+        actorId: row.log.actorId,
+        actorRole: row.log.actorRole,
+        actorUsername: row.actorUsername ?? null,
+        action: row.log.action,
+        entityType: row.log.entityType,
+        entityId: row.log.entityId,
+        metadata: row.log.metadata,
+        createdAt: row.log.createdAt.toISOString(),
       }));
     },
 

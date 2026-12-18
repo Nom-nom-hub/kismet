@@ -6,3 +6,4 @@ export * from './identity.js';
 export * from './social.js';
 export * from './rooms.js';
 export * from './safety.js';
+export * from './admin.js';

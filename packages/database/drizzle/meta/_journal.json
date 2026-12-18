@@ -50,6 +50,13 @@
       "when": 1797800000000,
       "tag": "0006_safety_phase7",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797592896901,
+      "tag": "0007_admin_sessions",
+      "breakpoints": true
     }
   ]
 }

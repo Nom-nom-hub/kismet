@@ -249,7 +249,7 @@ match), `RATE_LIMITED` (event rate or daily skip limit), `UNAUTHENTICATED` (sess
 | 5 Social      | **Implemented**: `/api/v1/friends/*`, `/api/v1/blocks`, `/api/v1/conversations/*`, `/api/v1/messages/*`, `/api/v1/discover/*`, `/api/v1/recently-met`, `/api/v1/notifications/*`, `PATCH /api/v1/me/notifications` (see Social layer section above) |
 | 6 Rooms       | `GET/POST /api/v1/rooms`, `GET/PATCH /api/v1/rooms/:id`, `POST /api/v1/rooms/:id/join`, `/invite`, `/members`, `/bans`, `POST /api/v1/rooms/:id/token` (SFU token), `GET/POST /api/v1/communities/*`, `GET/POST /api/v1/events/*`                   |
 | 7 Safety      | `POST /api/v1/reports`, `POST /api/v1/blocks`, `DELETE /api/v1/blocks/:userId`, `POST /api/v1/appeals`                                                                                                                                              |
-| 8 Admin       | `POST /api/v1/admin/auth/login`, `GET /api/v1/admin/reports`, `/cases`, `/users`, `/audit-logs`, `/health` (admin-authenticated, RBAC)                                                                                                              |
+| 8 Admin       | **Implemented**: `/api/v1/admin/*` (admin-cookie auth + RBAC) — auth, cases, appeals, users, rooms, events, metrics and audit logs (see Phase 8 section below)                                                                                      |
 
 Request/response schemas live in `@kismet/validation` and shared DTO types in `@kismet/shared`.
 
@@ -425,3 +425,52 @@ moderation case through the trust service. Blocks (`POST/GET /api/v1/blocks`,
 signaling (`call.invite`/`call.accept`), discovery, DMs, rooms and matchmaking.
 
 Phase 7 integration tests: `apps/api/src/__tests__/safety.test.ts`.
+
+## Phase 8 — admin console API
+
+Separate admin console app (`apps/admin`, served under `/admin/`) and `/api/v1/admin/*` routes.
+Admin sessions are independent from member sessions:
+
+- `POST /api/v1/admin/auth/login` sets `kismet_admin_session` (`HttpOnly`, `SameSite=Strict`,
+  `Secure` in production) and `kismet_admin_csrf` (readable double-submit token). Session TTL
+  and idle timeout come from `ADMIN_SESSION_TTL_HOURS` (default 12) and
+  `ADMIN_SESSION_IDLE_TIMEOUT_MINUTES` (default 60). Staff logins for moderator/admin accounts
+  are seeded only outside production; production has no default staff credentials.
+- Member cookies never authenticate admin routes and admin cookies never authenticate member
+  or `/api/v1/moderation/*` routes. Admin mutations also require an allowed `Origin`, the
+  admin CSRF cookie matching `x-csrf-token` and the stored CSRF hash, and the route permission.
+- Missing/invalid admin session → `401 UNAUTHENTICATED`; missing permission → `403 FORBIDDEN`;
+  member account at staff login → `403 FORBIDDEN` (audited as `admin.login_denied`).
+- Permissions: `moderation:read/write`, `appeals:read/write`, `users:read`,
+  `oversight:read/write`, `audit:read`, `metrics:read`. Moderator has all except
+  `oversight:write` and `metrics:read`; admin and super_admin have all. See
+  [ADR-0017](docs/adr/0017-admin-roles-and-permissions.md).
+
+| Method  | Path                                  | Permission         | Notes                                                                                                                                                                                                        |
+| ------- | ------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST`  | `/api/v1/admin/auth/login`            | origin             | `{ email, password }`; staff/active check; creates admin session, sets admin cookies; audits success/failure/denial                                                                                          |
+| `GET`   | `/api/v1/admin/auth/me`               | admin session      | `{ user: { id, email, username, role, permissions, lastActiveAt } }`                                                                                                                                         |
+| `POST`  | `/api/v1/admin/auth/logout`           | admin session+CSRF | Revokes the admin session, clears cookies, audits `admin.logout`                                                                                                                                             |
+| `GET`   | `/api/v1/admin/cases`                 | `moderation:read`  | Queue filters: `status?`, `priority?`, `category?`, `assigned=any\|me\|unassigned`, `limit?`; includes subject/assigned usernames and open appeal count                                                      |
+| `GET`   | `/api/v1/admin/cases/:id`             | `moderation:read`  | Detail with evidence (reporter username), notes, actions (moderator username), restrictions and appeals                                                                                                      |
+| `POST`  | `/api/v1/admin/cases/:id/assign`      | `moderation:write` | Assign self or `{ moderatorId }` (must be staff); audits `moderation.case_assigned` with `targetUserId`                                                                                                      |
+| `POST`  | `/api/v1/admin/cases/:id/notes`       | `moderation:write` | `{ note }` → moderation action `note`; audits with `targetUserId`                                                                                                                                            |
+| `PATCH` | `/api/v1/admin/cases/:id`             | `moderation:write` | Enforced transition `{ status, resolution? }`; closing needs a resolution; invalid → `409`; audits with `targetUserId`                                                                                       |
+| `POST`  | `/api/v1/admin/cases/:id/enforce`     | `moderation:write` | `{ type: warning\|feature_restriction\|suspension\|ban, scopes?, reason, notes?, expiresAt? }`; creates action + restriction (not for warning), actioned status, notification, audit                         |
+| `POST`  | `/api/v1/admin/restrictions/:id/lift` | `moderation:write` | `{ reason }`; lifts restriction, logs action + audit, notifies member                                                                                                                                        |
+| `GET`   | `/api/v1/admin/appeals`               | `appeals:read`     | List (`status?`, `limit?`) with username, case summary and restriction summary                                                                                                                               |
+| `GET`   | `/api/v1/admin/appeals/:id`           | `appeals:read`     | `{ appeal, case, subject }` including original evidence, actions and restriction                                                                                                                             |
+| `POST`  | `/api/v1/admin/appeals/:id/decide`    | `appeals:write`    | `{ decision: 'uphold'\|'overturn', reason }`; returns `{ appeal, restored: { restrictionLifted, restrictionLiftedAt, accountStatus } }`; audits and notifies                                                 |
+| `GET`   | `/api/v1/admin/users`                 | `users:read`       | Search `q`, `role?`, `status?`, `limit?`; returns list items with active restrictions and open cases                                                                                                         |
+| `GET`   | `/api/v1/admin/users/:id`             | `users:read`       | Profile, account, active sessions, restriction history, cases as subject, related audit entries                                                                                                              |
+| `GET`   | `/api/v1/admin/rooms`                 | `oversight:read`   | Search `q`, `status?`, `limit?`; room list with owner/host and member counts                                                                                                                                 |
+| `GET`   | `/api/v1/admin/rooms/:id`             | `oversight:read`   | Room detail with members (role, membership, joined/left timestamps)                                                                                                                                          |
+| `POST`  | `/api/v1/admin/rooms/:id/close`       | `oversight:write`  | `{ reason }`; ends/locks room, cancels scheduled events, emits `room:closed`, ends LiveKit room if configured, audits `admin.room_closed`; already closed → `409`                                            |
+| `GET`   | `/api/v1/admin/events`                | `oversight:read`   | Search `q`, `status?`, `limit?`; event list with RSVP counts                                                                                                                                                 |
+| `GET`   | `/api/v1/admin/events/:id`            | `oversight:read`   | Event detail with RSVPs and cancellation info                                                                                                                                                                |
+| `POST`  | `/api/v1/admin/events/:id/cancel`     | `oversight:write`  | `{ reason }`; sets cancelled, notifies going/interested RSVPs, audits `admin.event_cancelled`; already cancelled → `409`                                                                                     |
+| `GET`   | `/api/v1/admin/metrics`               | `metrics:read`     | `{ counts, health }`: real database counts (users, sessions, matches, calls, rooms, events, reports, cases, appeals backlog, active restrictions) plus DB/Redis health checks and honest configuration flags |
+| `GET`   | `/api/v1/admin/audit-logs`            | `audit:read`       | Read-only; filters `actor`, `target`, `action` (partial match), `entityType`, `from`, `to` (ISO datetimes), `limit`; returns actor username/role and metadata                                                |
+
+Phase 8 integration tests: `apps/api/src/__tests__/admin.test.ts`. The existing
+`/api/v1/moderation/*` routes stay on member-cookie auth for Phase 7 compatibility.

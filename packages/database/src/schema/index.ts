@@ -7,3 +7,4 @@ export * from './messaging.js';
 export * from './communities.js';
 export * from './notifications.js';
 export * from './trust.js';
+export * from './admin.js';

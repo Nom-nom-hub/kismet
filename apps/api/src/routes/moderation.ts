@@ -49,7 +49,9 @@ export async function registerModerationRoutes(
   // --- Cases -----------------------------------------------------------------
   app.get(`${prefix}/moderation/cases`, modRead, async (request) => {
     const query = parseOrThrow(caseQueueQuerySchema, request.query);
-    return successEnvelope({ cases: await trustService.listCases(query) });
+    return successEnvelope({
+      cases: await trustService.listCases(query, request.auth!.user.id),
+    });
   });
 
   app.get(`${prefix}/moderation/cases/:id`, modRead, async (request) => {

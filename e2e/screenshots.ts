@@ -73,7 +73,7 @@ async function login(page: Page, email: string, password: string): Promise<void>
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
-async function captureGuestScreens(context: BrowserContext, viewportName: string) {
+async function captureGuestScreens(context: BrowserContext, viewportName: string, _dbUrl: string) {
   const suffix = Date.now().toString(36).slice(-6);
   const email = `elena.marsh.${suffix}@example.test`;
   const password = NEW_PASSWORD;
@@ -338,7 +338,7 @@ async function main(): Promise<void> {
     browser = await chromium.launch();
     for (const viewport of VIEWPORTS) {
       const guestContext = await newContext(browser, viewport);
-      await captureGuestScreens(guestContext, viewport.name);
+      await captureGuestScreens(guestContext, viewport.name, stack.embedded.connectionString);
       await guestContext.close();
 
       const memberContext = await newContext(browser, viewport);

@@ -8,6 +8,7 @@ export interface ActiveRestriction {
   startsAt: string;
   expiresAt: string | null;
   createdAt: string;
+  liftedAt?: string | null;
 }
 
 export interface SafetyAppeal {
@@ -17,6 +18,8 @@ export interface SafetyAppeal {
   displayName?: string;
   restrictionId: string | null;
   caseId: string | null;
+  caseSummary?: string | null;
+  decidedByUsername?: string | null;
   status: AppealStatus;
   reason: string;
   decisionReason: string | null;
@@ -86,6 +89,7 @@ export interface ModerationCaseListItem {
   subjectUserId: string | null;
   subjectUsername: string | null;
   assignedModeratorId: string | null;
+  assignedModeratorUsername?: string | null;
   reportCount: number;
   categories: string[];
   openAppeals: number;
@@ -101,6 +105,7 @@ export interface ModerationEvidenceRef {
   contextId: string | null;
   snapshot: Record<string, unknown>;
   reporterId: string | null;
+  reporterUsername?: string | null;
   description: string | null;
   createdAt: string;
 }
@@ -121,6 +126,7 @@ export interface ModerationCaseDetail {
     id: string;
     actionType: string;
     moderatorId: string | null;
+    moderatorUsername?: string | null;
     reason: string;
     notes: string | null;
     metadata: Record<string, unknown>;
@@ -134,6 +140,7 @@ export interface AuditLogItem {
   id: number;
   actorId: string | null;
   actorRole: string | null;
+  actorUsername?: string | null;
   action: string;
   entityType: string | null;
   entityId: string | null;

@@ -4,6 +4,55 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.8.0] — 2026-12-18 — Phase 8: Admin console
+
+### Added
+
+- **Separate admin app (`@kismet/admin`, served under `/admin/`)**: its own Vite entry,
+  bundle, staff sign-in, sidebar shell, skip link, loading/empty/error/role-denied screens,
+  and a small base-path-aware history router. Uses the existing `@kismet/ui` tokens and
+  components and React Query.
+- **Admin sessions and RBAC**: `admin_sessions` table (migration `0007_admin_sessions.sql`),
+  separate `kismet_admin_session` (HttpOnly, SameSite=Strict) and `kismet_admin_csrf` cookies,
+  TTL/idle timeout config (`ADMIN_SESSION_TTL_HOURS`, `ADMIN_SESSION_IDLE_TIMEOUT_MINUTES`),
+  role checks resolved from the database on every request, revocation on role loss, CSRF and
+  Origin validation for admin mutations. Permission matrix in `@kismet/shared`: moderators
+  get moderation, appeals, users, oversight read and audit read; admins/super_admins add
+  `oversight:write` and `metrics:read`. See `docs/adr/0017-admin-roles-and-permissions.md`.
+- **`/api/v1/admin/*` API**: admin auth (login/me/logout), case queue with status, priority,
+  category and assigned filters, case detail/assign/notes/transitions/enforce/lift, appeals
+  list/detail/decide returning restored state, user search/detail, rooms and events oversight
+  list/detail plus admin close/cancel with reason, metrics and health from real database
+  counts and service checks, and a read-only audit viewer with actor/target/action/date range
+  filters. Existing `/api/v1/moderation/*` routes remain for Phase 7 compatibility.
+- **Seeded staff accounts outside production only**: `moderator@kismet.local` and
+  `admin@kismet.local` (IDs `…0004`/`…0005`) with the development demo password; refused in
+  production even with `SEED_ALLOW_PRODUCTION=true`. No default production credentials.
+- **Admin workspaces**: moderation queue and case workspace (evidence, notes, assign to me,
+  status transitions, apply warning/feature limit/suspension/ban with reason and optional
+  expiry, lift, close), appeals master-detail (original case/restriction, uphold/overturn with
+  reason, restored-state banner), user search/detail (profile, account, restrictions with
+  lift confirmation, cases, audits), rooms/events oversight with member/RSVP views and
+  admin-only close/cancel confirmations, real metrics and service health, audit log viewer.
+- **Tests**: `apps/api/src/__tests__/admin.test.ts` (8 integration tests covering every admin
+  route's 401/403 matrix, separate cookies and CSRF, role-loss revocation, case workflow,
+  appeals uphold/overturn, user detail, room close/event cancel and audit, metrics counts and
+  health, audit filters); admin app unit/component tests and router/permission helpers;
+  Playwright `e2e/admin-flow.spec.ts` (member denied, moderator works a case, overturns an
+  appeal, sees role-denied metrics, checks audit log). Local stack now starts the admin app
+  on port 3001 with CORS for the admin origin. `npm run screenshots:admin` captures Phase 8
+  screens at 1440×900 and 1920×1080.
+- **Docs**: ADR-0017, Phase 8 sections in `API.md`, `TESTING.md`, `PROJECT_STATUS.md`,
+  `.env.example` admin session settings, and `docs/screenshots/phase-8/README.md`.
+
+### Changed
+
+- Case detail now includes `assignedModeratorUsername`; case assignment, note and transition
+  audit metadata include `targetUserId`; `listCases` supports category and assigned filters;
+  `listAuditLogs` supports actor, target, action, entity type and date range filters. Existing
+  responses remain backward compatible. `ActiveRestriction` may include `liftedAt`.
+- Member app unchanged; admin console is never linked from member navigation.
+
 ## [0.7.0] — 2026-12-18 — Phase 7: Trust and safety
 
 ### Added

@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.7.0 · **Phase 7 — Trust and safety: implemented, pushed to `main`, CI green and screenshots captured**
+# Kismet — Project Status
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -10,6 +10,69 @@ boundary exists but needs credentials/services to function.
 Nothing below is marked tested unless it was actually run. The build sandbox has no Docker and
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
+
+## Phase 8 verification snapshot (2026-12-18)
+
+- Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
+  `npm run lint` (0 errors), `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
+  The admin Vite dev server was checked to serve `/admin/` and deep SPA paths.
+- Pending at the time of writing: push of the Phase 8 tree to `main`, GitHub Actions CI
+  (format/lint/typecheck/test/build + Playwright including the new admin flow), and the
+  Phase 8 screenshot capture workflow. This snapshot is updated after those complete.
+- Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit room end on
+  admin room close (no LiveKit server), real SMTP/age provider (unchanged from Phase 7),
+  Docker Compose/TURN/multi-replica limits still apply.
+
+## Phase 8 summary — admin console
+
+- **Separate admin app** — **State**: **Implemented; unit tests pass; browser flow and
+  screenshots pending CI**. `@kismet/admin` (`apps/admin`) is its own Vite entry at `/admin/`
+  with a history router, staff sign-in, sidebar shell, skip link, loading/empty/error states,
+  role-denied screen, and responsive layout for 1440px laptop through 1920px wide desktops.
+  Uses existing `@kismet/ui` tokens/components and React Query; never linked from member nav.
+- **Admin auth and RBAC** — **State**: **Implemented + API tested**. Separate
+  `admin_sessions` table and `kismet_admin_session` / `kismet_admin_csrf` cookies;
+  `ADMIN_SESSION_TTL_HOURS` (12) and `ADMIN_SESSION_IDLE_TIMEOUT_MINUTES` (60); token/CSRF
+  hashes only; role resolved from the database per request and sessions revoked on role loss;
+  CSRF + Origin checks on mutations. Permissions in `@kismet/shared`: moderator gets
+  moderation, appeals, users, oversight read and audit read; admin/super_admin add
+  `oversight:write` and `metrics:read`. Seed staff accounts exist only outside production and
+  are refused in production even with `SEED_ALLOW_PRODUCTION=true`; no default production
+  credentials. See `docs/adr/0017-admin-roles-and-permissions.md`.
+- **Moderation workspace** — **State**: **Implemented + API tested; browser flow on CI**.
+  Case queue filters (status, priority, category, assigned), detail with evidence and notes,
+  assign to me, status transitions, apply warning/feature limit/suspension/ban with reason and
+  optional expiry, lift restriction, close with resolution. Every action uses the audited
+  `/api/v1/admin/*` endpoints.
+- **Appeals workspace** — **State**: **Implemented + API tested; browser flow on CI**.
+  Appeal list with status filter, detail with member statement, original restriction and
+  original case evidence/actions, uphold/overturn with reason, restored-state banner showing
+  restriction lifted time and account status.
+- **User management** — **State**: **Implemented + API tested**. Search by username, display
+  name or email plus role/status filters; detail with profile, account status, active
+  sessions, restriction history with reason-confirmed lift, cases as subject and related audit
+  entries. Role/status editing is not offered because the API does not support it.
+- **Rooms and events oversight** — **State**: **Implemented + API tested; live LiveKit room
+  end not run**. Room/event lists with search and status filters, room members, event RSVPs;
+  admins (only) can close rooms or cancel events with a required reason, which audits,
+  cancels scheduled events / notifies RSVPs and emits realtime closure. Moderators have
+  read-only oversight.
+- **Metrics and health** — **State**: **Implemented + API tested**. Real PostgreSQL counts for
+  users (total/active/suspended/new 7 days), active sessions, matches, calls, rooms (total/
+  live/scheduled), events (total/upcoming), reports (total/open), cases (total/open), appeals
+  backlog and active restrictions; database/Redis health checks; honest configuration flags
+  (`AGE_ASSURANCE_PROVIDER=none`, `LIVEKIT_ENABLED=false`, Redis configured). Moderators see
+  real queue figures they can access and an explicit note that metrics/health need admin.
+- **Audit log viewer** — **State**: **Implemented + API tested**. Read-only table with actor,
+  target, action (partial match), entity type and date range filters; actor username/role and
+  JSON metadata; case writes now include `targetUserId` so target search finds them.
+- **Tests and tooling** — **State**: **Implemented; local unit/integration tests pass;
+  Playwright and screenshots pending CI**. `apps/api/src/__tests__/admin.test.ts` (8 tests:
+  every route 401/403 matrix, separate cookies/CSRF, role-loss revocation, case workflow,
+  appeal uphold/overturn, user detail, room close/event cancel, metrics/health, audit filters);
+  admin app tests (7); database tests updated for 41 tables and 5 seeded users including
+  staff-seed production guard; `e2e/admin-flow.spec.ts`; local stack starts admin on :3001;
+  `npm run screenshots:admin`.
 
 ## Phase 7 verification snapshot (2026-12-18)
 
@@ -43,7 +106,7 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
   (`call.invite` and `call.accept`) and room join/invite/chat. Reports for users, messages,
   rooms, events and calls with categories and optional note; message reports reuse the same
   trust service and each report creates a moderation case.
-- **Moderation cases** — **State**: **Implemented + Tested (API); moderator UI planned for
+- **Moderation cases** — **State**: **Implemented + Tested (API); moderator UI delivered in
   Phase 8**. Cases have status, priority, evidence references, reporter, subject, category,
   notes and assignment. Lifecycle transitions are enforced by `CASE_TRANSITIONS` and audited;
   moderator-only queue, detail, assign, note, transition, enforce, lift, appeal and audit-log
