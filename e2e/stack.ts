@@ -76,6 +76,12 @@ export async function startStack(): Promise<LocalStack> {
       RATE_LIMIT_MAX: '10000',
       AUTH_RATE_LIMIT_MAX: '1000',
       IP_HASH_SECRET: 'local-dev-ip-hash-secret',
+      // The local stack has no TURN server unless Compose is used. Direct host candidates
+      // are allowed here so local calls and tests work; the product default is relay-only
+      // (ICE_TRANSPORT_POLICY=relay) and Compose runs coturn for that mode.
+      ICE_TRANSPORT_POLICY: process.env.ICE_TRANSPORT_POLICY ?? 'all',
+      STUN_URLS: '',
+      TURN_URLS: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -110,7 +116,7 @@ export async function stopStack(stack: LocalStack): Promise<void> {
     try {
       child.kill('SIGTERM');
     } catch {
-      // Process may already have exited.
+      // Child process may already have exited.
     }
   }
   await new Promise((resolve) => setTimeout(resolve, 500));

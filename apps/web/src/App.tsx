@@ -10,7 +10,6 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
 import { NotFound } from './pages/NotFound';
-import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { Onboarding } from './pages/Onboarding';
 import { PublicProfile } from './pages/PublicProfile';
 import { StyleGuide } from './pages/StyleGuide';
