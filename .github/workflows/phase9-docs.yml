@@ -11,114 +11,94 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Patch PROJECT_STATUS.md
+      - name: Apply status patch and push
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path('PROJECT_STATUS.md')
-          text = path.read_text()
-          pairs = [
-              (
-                  'Last updated: 2026-12-18 · Version 0.9.0 · **Phase 9 — Advanced product layer: implemented locally; push, CI and screenshots pending at the time of writing**',
-                  'Last updated: 2026-12-18 · Version 0.9.0 · **Phase 9 — Advanced product layer: implemented, tested and pushed to `main`; CI green; screenshots captured**',
-              ),
-              (
-                  '''## Phase 9 verification snapshot (2026-12-18)
-
-- Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
-  `npm run lint`, `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
-  Focused Phase 9 tests: `apps/api/src/__tests__/advanced.test.ts` (10 API integration tests on
-  embedded PostgreSQL), `packages/matchmaking/src/__tests__/advanced.test.ts` (6 tests),
-  `packages/validation/src/__tests__/advanced.test.ts` (3 tests), web
-  `apps/web/src/__tests__/advanced.test.tsx` (2 tests), database tests (56 tables).
-- Pending at the time of writing: push of the Phase 9 tree to `main`, GitHub Actions CI
-  (including the new `e2e/advanced-flow.spec.ts`), and the Phase 9 screenshot workflow.
-  This snapshot is updated after those complete.
-- Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit/TURN/SMTP/age
-  provider (unchanged). Phase 9 adds no external services and spends nothing.''',
-                  '''## Phase 9 verification snapshot (2026-12-18)
-
-- Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
-  `npm run lint` (0 errors, 11 existing warnings), `npm run typecheck`, `npm run test`
-  (319 tests across all workspaces), `npm run build`. Focused Phase 9 tests:
-  `apps/api/src/__tests__/advanced.test.ts` (10 API integration tests on embedded
-  PostgreSQL), `packages/matchmaking/src/__tests__/advanced.test.ts` (6 tests),
-  `packages/validation/src/__tests__/advanced.test.ts` (3 tests), web
-  `apps/web/src/__tests__/advanced.test.tsx` (2 tests), database tests (56 tables).
-- Phase 9 code pushed to `main` at `cc6cdefb3e3cf51c87ae92fa9471e594d18999ff`.
-  GitHub Actions CI run `50303153047` on `main` at `2814761123bd8a9beb497301ffa5f9ae2fb01dba`
-  passed both jobs: format/lint/typecheck/test/build (319 tests) and the Playwright e2e job
-  (13 tests, including `e2e/advanced-flow.spec.ts`: circles create/join/feed, interest
-  discovery, shared-interest signal, prompts and preferences, daily prompt on Home,
-  activity favorite and language exchange, reputation breakdown and positive feedback,
-  advanced matching opt-in persistence).
-- Screenshots: GitHub Actions run `50301499780` (`Phase 9 screenshots`) ran
-  `npm run screenshots:phase9` and committed 16 PNGs (eight screens at phone 390×844 and
-  laptop 1440×900) plus the README into `docs/screenshots/phase-9/` at commit
-  `274cdd253488d747c2928dfe855807f18396ac63`. Temporary sync/screenshot workflows were
-  removed after use; `ci.yml` is the only workflow kept on `main`. The final docs commit
-  with this status update is checked by CI on `main`.
-- Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit/TURN/SMTP/age
-  provider (unchanged). Phase 9 adds no external services and spends nothing.''',
-              ),
-              (
-                  '- **Circles** — **State**: **Implemented + API tested; browser flow pending CI**.',
-                  '- **Circles** — **State**: **Implemented + API tested + browser flow on CI**.',
-              ),
-              (
-                  '- **Interest discovery** — **State**: **Implemented + API tested; browser flow pending CI**.',
-                  '- **Interest discovery** — **State**: **Implemented + API tested + browser flow on CI**.',
-              ),
-              (
-                  '''- **Reputation / trust signals** — **State**: **Implemented + API tested; browser flow pending
-  CI**.''',
-                  '''- **Reputation / trust signals** — **State**: **Implemented + API tested + browser flow on
-  CI**.''',
-              ),
-              (
-                  '''- **Conversation challenges / icebreakers** — **State**: **Implemented + API tested; browser
-  flow pending CI**.''',
-                  '''- **Conversation challenges / icebreakers** — **State**: **Implemented + API tested + browser
-  flow on CI**.''',
-              ),
-              (
-                  '- **Community activities** — **State**: **Implemented + API tested; browser flow pending CI**.',
-                  '- **Community activities** — **State**: **Implemented + API tested + browser flow on CI**.',
-              ),
-              (
-                  '''- **Advanced matching** — **State**: **Implemented + unit + API tested; end-to-end pairing
-  with two opted-in members not browser-tested**.''',
-                  '''- **Advanced matching** — **State**: **Implemented + unit + API tested; opt-in preference
-  browser-tested on CI; end-to-end pairing of two opted-in members verified by API test
-  (not by a two-browser call)**.''',
-              ),
-              (
-                  '''- **Screenshots** — **State**: **Script implemented; capture pending CI**.
-  `npm run screenshots:phase9` (`e2e/screenshots-phase9.ts`) captures eight screens at
-  phone 390×844 and laptop 1440×900 into `docs/screenshots/phase-9/`; README is included.''',
-                  '''- **Screenshots** — **State**: **Captured on CI**.
-  `npm run screenshots:phase9` (`e2e/screenshots-phase9.ts`) captured eight screens at
-  phone 390×844 and laptop 1440×900 (16 PNGs) into `docs/screenshots/phase-9/`; README is
-  included.''',
-              ),
-              (
-                  '''- **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; **not yet run** for Phase 6 (GitHub integration unavailable before
-  push; expected 10 tests).''',
-                  '''- **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; Phase 9 CI run `50303153047` passed all 13 Playwright tests
-  including `e2e/advanced-flow.spec.ts`. Two opted-in members being paired through the
-  advanced-matching path is covered by the API integration test, not by a two-browser call.''',
-              ),
-          ]
-          for old, new in pairs:
-              assert text.count(old) == 1, f'expected one match for: {old[:60]!r}'
-              text = text.replace(old, new)
-          path.write_text(text)
-          PY
-      - name: Commit and push
-        run: |
+          base64 -d > /tmp/patch.py <<'B64'
+          ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCgpwYXRoID0gUGF0aCgnUFJPSkVDVF9TVEFUVVMubWQnKQp0ZXh0ID0gcGF0aC5yZWFk
+          X3RleHQoKQpwYWlycyA9IFsKICAgICgKICAgICAgICAnTGFzdCB1cGRhdGVkOiAyMDI2LTEyLTE4IMK3IFZlcnNpb24gMC45LjAg
+          wrcgKipQaGFzZSA5IOKAlCBBZHZhbmNlZCBwcm9kdWN0IGxheWVyOiBpbXBsZW1lbnRlZCBsb2NhbGx5OyBwdXNoLCBDSSBhbmQg
+          c2NyZWVuc2hvdHMgcGVuZGluZyBhdCB0aGUgdGltZSBvZiB3cml0aW5nKionLAogICAgICAgICdMYXN0IHVwZGF0ZWQ6IDIwMjYt
+          MTItMTggwrcgVmVyc2lvbiAwLjkuMCDCtyAqKlBoYXNlIDkg4oCUIEFkdmFuY2VkIHByb2R1Y3QgbGF5ZXI6IGltcGxlbWVudGVk
+          LCB0ZXN0ZWQgYW5kIHB1c2hlZCB0byBgbWFpbmA7IENJIGdyZWVuOyBzY3JlZW5zaG90cyBjYXB0dXJlZCoqJywKICAgICksCiAg
+          ICAoCiAgICAgICAgJycnIyMgUGhhc2UgOSB2ZXJpZmljYXRpb24gc25hcHNob3QgKDIwMjYtMTItMTgpCgotIExvY2FsIHNhbmRi
+          b3ggY2hlY2tzIHJ1biBhbmQgcGFzc2VkOiBgbnBtIHJ1biBmb3JtYXRgLCBgbnBtIHJ1biBmb3JtYXQ6Y2hlY2tgLAogIGBucG0g
+          cnVuIGxpbnRgLCBgbnBtIHJ1biB0eXBlY2hlY2tgLCBgbnBtIHJ1biB0ZXN0YCAoYWxsIHdvcmtzcGFjZXMpLCBgbnBtIHJ1biBi
+          dWlsZGAuCiAgRm9jdXNlZCBQaGFzZSA5IHRlc3RzOiBgYXBwcy9hcGkvc3JjL19fdGVzdHNfXy9hZHZhbmNlZC50ZXN0LnRzYCAo
+          MTAgQVBJIGludGVncmF0aW9uIHRlc3RzIG9uCiAgZW1iZWRkZWQgUG9zdGdyZVNRTCksIGBwYWNrYWdlcy9tYXRjaG1ha2luZy9z
+          cmMvX190ZXN0c19fL2FkdmFuY2VkLnRlc3QudHNgICg2IHRlc3RzKSwKICBgcGFja2FnZXMvdmFsaWRhdGlvbi9zcmMvX190ZXN0
+          c19fL2FkdmFuY2VkLnRlc3QudHNgICgzIHRlc3RzKSwgd2ViCiAgYGFwcHMvd2ViL3NyYy9fX3Rlc3RzX18vYWR2YW5jZWQudGVz
+          dC50c3hgICgyIHRlc3RzKSwgZGF0YWJhc2UgdGVzdHMgKDU2IHRhYmxlcykuCi0gUGVuZGluZyBhdCB0aGUgdGltZSBvZiB3cml0
+          aW5nOiBwdXNoIG9mIHRoZSBQaGFzZSA5IHRyZWUgdG8gYG1haW5gLCBHaXRIdWIgQWN0aW9ucyBDSQogIChpbmNsdWRpbmcgdGhl
+          IG5ldyBgZTJlL2FkdmFuY2VkLWZsb3cuc3BlYy50c2ApLCBhbmQgdGhlIFBoYXNlIDkgc2NyZWVuc2hvdCB3b3JrZmxvdy4KICBU
+          aGlzIHNuYXBzaG90IGlzIHVwZGF0ZWQgYWZ0ZXIgdGhvc2UgY29tcGxldGUuCi0gTm90IHJ1biBoZXJlOiBDaHJvbWl1bS9QbGF5
+          d3JpZ2h0IGxvY2FsbHkgKG5vIGxvY2FsIENocm9taXVtKSwgcmVhbCBMaXZlS2l0L1RVUk4vU01UUC9hZ2UKICBwcm92aWRlciAo
+          dW5jaGFuZ2VkKS4gUGhhc2UgOSBhZGRzIG5vIGV4dGVybmFsIHNlcnZpY2VzIGFuZCBzcGVuZHMgbm90aGluZy4nJycsCiAgICAg
+          ICAgJycnIyMgUGhhc2UgOSB2ZXJpZmljYXRpb24gc25hcHNob3QgKDIwMjYtMTItMTgpCgotIExvY2FsIHNhbmRib3ggY2hlY2tz
+          IHJ1biBhbmQgcGFzc2VkOiBgbnBtIHJ1biBmb3JtYXRgLCBgbnBtIHJ1biBmb3JtYXQ6Y2hlY2tgLAogIGBucG0gcnVuIGxpbnRg
+          ICgwIGVycm9ycywgMTEgZXhpc3Rpbmcgd2FybmluZ3MpLCBgbnBtIHJ1biB0eXBlY2hlY2tgLCBgbnBtIHJ1biB0ZXN0YAogICgz
+          MTkgdGVzdHMgYWNyb3NzIGFsbCB3b3Jrc3BhY2VzKSwgYG5wbSBydW4gYnVpbGRgLiBGb2N1c2VkIFBoYXNlIDkgdGVzdHM6CiAg
+          YGFwcHMvYXBpL3NyYy9fX3Rlc3RzX18vYWR2YW5jZWQudGVzdC50c2AgKDEwIEFQSSBpbnRlZ3JhdGlvbiB0ZXN0cyBvbiBlbWJl
+          ZGRlZAogIFBvc3RncmVTUUwpLCBgcGFja2FnZXMvbWF0Y2htYWtpbmcvc3JjL19fdGVzdHNfXy9hZHZhbmNlZC50ZXN0LnRzYCAo
+          NiB0ZXN0cyksCiAgYHBhY2thZ2VzL3ZhbGlkYXRpb24vc3JjL19fdGVzdHNfXy9hZHZhbmNlZC50ZXN0LnRzYCAoMyB0ZXN0cyks
+          IHdlYgogIGBhcHBzL3dlYi9zcmMvX190ZXN0c19fL2FkdmFuY2VkLnRlc3QudHN4YCAoMiB0ZXN0cyksIGRhdGFiYXNlIHRlc3Rz
+          ICg1NiB0YWJsZXMpLgotIFBoYXNlIDkgY29kZSBwdXNoZWQgdG8gYG1haW5gIGF0IGBjYzZjZGVmYjNlM2NmNTFjODdhZTkyZmE5
+          NDcxZTU5NGQxODk5OWZmYC4KICBHaXRIdWIgQWN0aW9ucyBDSSBydW4gYDUwMzAzMTUzMDQ3YCBvbiBgbWFpbmAgYXQgYDI4MTQ3
+          NjExMjNiZDhhOWJlYjQ5NzMwMWZmYTVmOWFlMmZiMDFkYmFgCiAgcGFzc2VkIGJvdGggam9iczogZm9ybWF0L2xpbnQvdHlwZWNo
+          ZWNrL3Rlc3QvYnVpbGQgKDMxOSB0ZXN0cykgYW5kIHRoZSBQbGF5d3JpZ2h0IGUyZSBqb2IKICAoMTMgdGVzdHMsIGluY2x1ZGlu
+          ZyBgZTJlL2FkdmFuY2VkLWZsb3cuc3BlYy50c2A6IGNpcmNsZXMgY3JlYXRlL2pvaW4vZmVlZCwgaW50ZXJlc3QKICBkaXNjb3Zl
+          cnksIHNoYXJlZC1pbnRlcmVzdCBzaWduYWwsIHByb21wdHMgYW5kIHByZWZlcmVuY2VzLCBkYWlseSBwcm9tcHQgb24gSG9tZSwK
+          ICBhY3Rpdml0eSBmYXZvcml0ZSBhbmQgbGFuZ3VhZ2UgZXhjaGFuZ2UsIHJlcHV0YXRpb24gYnJlYWtkb3duIGFuZCBwb3NpdGl2
+          ZSBmZWVkYmFjaywKICBhZHZhbmNlZCBtYXRjaGluZyBvcHQtaW4gcGVyc2lzdGVuY2UpLgotIFNjcmVlbnNob3RzOiBHaXRIdWIg
+          QWN0aW9ucyBydW4gYDUwMzAxNDk5NzgwYCAoYFBoYXNlIDkgc2NyZWVuc2hvdHNgKSByYW4KICBgbnBtIHJ1biBzY3JlZW5zaG90
+          czpwaGFzZTlgIGFuZCBjb21taXR0ZWQgMTYgUE5HcyAoZWlnaHQgc2NyZWVucyBhdCBwaG9uZSAzOTDDlzg0NCBhbmQKICBsYXB0
+          b3AgMTQ0MMOXOTAwKSBwbHVzIHRoZSBSRUFETUUgaW50byBgZG9jcy9zY3JlZW5zaG90cy9waGFzZS05L2AgYXQgY29tbWl0CiAg
+          YDI3NGNkZDI1MzQ4OGQ3NDdjMjkyOGRmZTg1NTgwN2YxODM5NmFjNjNgLiBUZW1wb3Jhcnkgc3luYy9zY3JlZW5zaG90IHdvcmtm
+          bG93cyB3ZXJlCiAgcmVtb3ZlZCBhZnRlciB1c2U7IGBjaS55bWxgIGlzIHRoZSBvbmx5IHdvcmtmbG93IGtlcHQgb24gYG1haW5g
+          LiBUaGUgZmluYWwgZG9jcyBjb21taXQKICB3aXRoIHRoaXMgc3RhdHVzIHVwZGF0ZSBpcyBjaGVja2VkIGJ5IENJIG9uIGBtYWlu
+          YC4KLSBOb3QgcnVuIGhlcmU6IENocm9taXVtL1BsYXl3cmlnaHQgbG9jYWxseSAobm8gbG9jYWwgQ2hyb21pdW0pLCByZWFsIExp
+          dmVLaXQvVFVSTi9TTVRQL2FnZQogIHByb3ZpZGVyICh1bmNoYW5nZWQpLiBQaGFzZSA5IGFkZHMgbm8gZXh0ZXJuYWwgc2Vydmlj
+          ZXMgYW5kIHNwZW5kcyBub3RoaW5nLicnJywKICAgICksCiAgICAoCiAgICAgICAgJy0gKipDaXJjbGVzKiog4oCUICoqU3RhdGUq
+          KjogKipJbXBsZW1lbnRlZCArIEFQSSB0ZXN0ZWQ7IGJyb3dzZXIgZmxvdyBwZW5kaW5nIENJKiouJywKICAgICAgICAnLSAqKkNp
+          cmNsZXMqKiDigJQgKipTdGF0ZSoqOiAqKkltcGxlbWVudGVkICsgQVBJIHRlc3RlZCArIGJyb3dzZXIgZmxvdyBvbiBDSSoqLics
+          CiAgICApLAogICAgKAogICAgICAgICctICoqSW50ZXJlc3QgZGlzY292ZXJ5Kiog4oCUICoqU3RhdGUqKjogKipJbXBsZW1lbnRl
+          ZCArIEFQSSB0ZXN0ZWQ7IGJyb3dzZXIgZmxvdyBwZW5kaW5nIENJKiouJywKICAgICAgICAnLSAqKkludGVyZXN0IGRpc2NvdmVy
+          eSoqIOKAlCAqKlN0YXRlKio6ICoqSW1wbGVtZW50ZWQgKyBBUEkgdGVzdGVkICsgYnJvd3NlciBmbG93IG9uIENJKiouJywKICAg
+          ICksCiAgICAoCiAgICAgICAgJycnLSAqKlJlcHV0YXRpb24gLyB0cnVzdCBzaWduYWxzKiog4oCUICoqU3RhdGUqKjogKipJbXBs
+          ZW1lbnRlZCArIEFQSSB0ZXN0ZWQ7IGJyb3dzZXIgZmxvdyBwZW5kaW5nCiAgQ0kqKi4nJycsCiAgICAgICAgJycnLSAqKlJlcHV0
+          YXRpb24gLyB0cnVzdCBzaWduYWxzKiog4oCUICoqU3RhdGUqKjogKipJbXBsZW1lbnRlZCArIEFQSSB0ZXN0ZWQgKyBicm93c2Vy
+          IGZsb3cgb24KICBDSSoqLicnJywKICAgICksCiAgICAoCiAgICAgICAgJycnLSAqKkNvbnZlcnNhdGlvbiBjaGFsbGVuZ2VzIC8g
+          aWNlYnJlYWtlcnMqKiDigJQgKipTdGF0ZSoqOiAqKkltcGxlbWVudGVkICsgQVBJIHRlc3RlZDsgYnJvd3NlcgogIGZsb3cgcGVu
+          ZGluZyBDSSoqLicnJywKICAgICAgICAnJyctICoqQ29udmVyc2F0aW9uIGNoYWxsZW5nZXMgLyBpY2VicmVha2VycyoqIOKAlCAq
+          KlN0YXRlKio6ICoqSW1wbGVtZW50ZWQgKyBBUEkgdGVzdGVkICsgYnJvd3NlcgogIGZsb3cgb24gQ0kqKi4nJycsCiAgICApLAog
+          ICAgKAogICAgICAgICctICoqQ29tbXVuaXR5IGFjdGl2aXRpZXMqKiDigJQgKipTdGF0ZSoqOiAqKkltcGxlbWVudGVkICsgQVBJ
+          IHRlc3RlZDsgYnJvd3NlciBmbG93IHBlbmRpbmcgQ0kqKi4nLAogICAgICAgICctICoqQ29tbXVuaXR5IGFjdGl2aXRpZXMqKiDi
+          gJQgKipTdGF0ZSoqOiAqKkltcGxlbWVudGVkICsgQVBJIHRlc3RlZCArIGJyb3dzZXIgZmxvdyBvbiBDSSoqLicsCiAgICApLAog
+          ICAgKAogICAgICAgICcnJy0gKipBZHZhbmNlZCBtYXRjaGluZyoqIOKAlCAqKlN0YXRlKio6ICoqSW1wbGVtZW50ZWQgKyB1bml0
+          ICsgQVBJIHRlc3RlZDsgZW5kLXRvLWVuZCBwYWlyaW5nCiAgd2l0aCB0d28gb3B0ZWQtaW4gbWVtYmVycyBub3QgYnJvd3Nlci10
+          ZXN0ZWQqKi4nJycsCiAgICAgICAgJycnLSAqKkFkdmFuY2VkIG1hdGNoaW5nKiog4oCUICoqU3RhdGUqKjogKipJbXBsZW1lbnRl
+          ZCArIHVuaXQgKyBBUEkgdGVzdGVkOyBvcHQtaW4gcHJlZmVyZW5jZQogIGJyb3dzZXItdGVzdGVkIG9uIENJOyBlbmQtdG8tZW5k
+          IHBhaXJpbmcgb2YgdHdvIG9wdGVkLWluIG1lbWJlcnMgdmVyaWZpZWQgYnkgQVBJIHRlc3QKICAobm90IGJ5IGEgdHdvLWJyb3dz
+          ZXIgY2FsbCkqKi4nJycsCiAgICApLAogICAgKAogICAgICAgICcnJy0gKipTY3JlZW5zaG90cyoqIOKAlCAqKlN0YXRlKio6ICoq
+          U2NyaXB0IGltcGxlbWVudGVkOyBjYXB0dXJlIHBlbmRpbmcgQ0kqKi4KICBgbnBtIHJ1biBzY3JlZW5zaG90czpwaGFzZTlgIChg
+          ZTJlL3NjcmVlbnNob3RzLXBoYXNlOS50c2ApIGNhcHR1cmVzIGVpZ2h0IHNjcmVlbnMgYXQKICBwaG9uZSAzOTDDlzg0NCBhbmQg
+          bGFwdG9wIDE0NDDDlzkwMCBpbnRvIGBkb2NzL3NjcmVlbnNob3RzL3BoYXNlLTkvYDsgUkVBRE1FIGlzIGluY2x1ZGVkLicnJywK
+          ICAgICAgICAnJyctICoqU2NyZWVuc2hvdHMqKiDigJQgKipTdGF0ZSoqOiAqKkNhcHR1cmVkIG9uIENJKiouCiAgYG5wbSBydW4g
+          c2NyZWVuc2hvdHM6cGhhc2U5YCAoYGUyZS9zY3JlZW5zaG90cy1waGFzZTkudHNgKSBjYXB0dXJlZCBlaWdodCBzY3JlZW5zIGF0
+          CiAgcGhvbmUgMzkww5c4NDQgYW5kIGxhcHRvcCAxNDQww5c5MDAgKDE2IFBOR3MpIGludG8gYGRvY3Mvc2NyZWVuc2hvdHMvcGhh
+          c2UtOS9gOyBSRUFETUUgaXMKICBpbmNsdWRlZC4nJycsCiAgICApLAogICAgKAogICAgICAgICcnJy0gKipCcm93c2VyIEUyRSBj
+          YW5ub3QgcnVuIGluIHRoaXMgc2FuZGJveCoqIChDaHJvbWl1bSBzeXN0ZW0gbGlicmFyaWVzIG1pc3NpbmcsIG5vIHJvb3QpLiBJ
+          dAogIHJ1bnMgaW4gdGhlIENJIGBlMmVgIGpvYjsgKipub3QgeWV0IHJ1bioqIGZvciBQaGFzZSA2IChHaXRIdWIgaW50ZWdyYXRp
+          b24gdW5hdmFpbGFibGUgYmVmb3JlCiAgcHVzaDsgZXhwZWN0ZWQgMTAgdGVzdHMpLicnJywKICAgICAgICAnJyctICoqQnJvd3Nl
+          ciBFMkUgY2Fubm90IHJ1biBpbiB0aGlzIHNhbmRib3gqKiAoQ2hyb21pdW0gc3lzdGVtIGxpYnJhcmllcyBtaXNzaW5nLCBubyBy
+          b290KS4gSXQKICBydW5zIGluIHRoZSBDSSBgZTJlYCBqb2I7IFBoYXNlIDkgQ0kgcnVuIGA1MDMwMzE1MzA0N2AgcGFzc2VkIGFs
+          bCAxMyBQbGF5d3JpZ2h0IHRlc3RzCiAgaW5jbHVkaW5nIGBlMmUvYWR2YW5jZWQtZmxvdy5zcGVjLnRzYC4gVHdvIG9wdGVkLWlu
+          IG1lbWJlcnMgYmVpbmcgcGFpcmVkIHRocm91Z2ggdGhlCiAgYWR2YW5jZWQtbWF0Y2hpbmcgcGF0aCBpcyBjb3ZlcmVkIGJ5IHRo
+          ZSBBUEkgaW50ZWdyYXRpb24gdGVzdCwgbm90IGJ5IGEgdHdvLWJyb3dzZXIgY2FsbC4nJycsCiAgICApLApdCmZvciBvbGQsIG5l
+          dyBpbiBwYWlyczoKICAgIGFzc2VydCB0ZXh0LmNvdW50KG9sZCkgPT0gMSwgZidleHBlY3RlZCBvbmUgbWF0Y2ggZm9yOiB7b2xk
+          Wzo2MF0hcn0nCiAgICB0ZXh0ID0gdGV4dC5yZXBsYWNlKG9sZCwgbmV3KQpwYXRoLndyaXRlX3RleHQodGV4dCkKcHJpbnQoJ3Bh
+          dGNoZWQnKQo=
+          B64
+          python3 /tmp/patch.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add PROJECT_STATUS.md
