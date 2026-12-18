@@ -3,15 +3,44 @@ import { Server as SocketIOServer } from 'socket.io';
 import type { ServerConfig } from '@kismet/config';
 import { isOriginAllowed } from '@kismet/security';
 import { SOCKET_PATH } from '@kismet/realtime';
+import { SESSION_COOKIE } from './plugins/auth.js';
+import type { AuthService } from './services/auth-service.js';
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!header) return result;
+  for (const part of header.split(';')) {
+    const index = part.indexOf('=');
+    if (index <= 0) continue;
+    const name = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (!name) continue;
+    try {
+      result[name] = decodeURIComponent(value);
+    } catch {
+      result[name] = value;
+    }
+  }
+  return result;
+}
+
+export interface SocketGatewayDeps {
+  authService: AuthService;
+}
 
 /**
- * Attaches the Socket.IO gateway to the Fastify HTTP server.
+ * Socket.IO gateway with session-cookie handshake authentication.
  *
- * Phase 1: transport only. No client events are registered and no product data is
- * accepted, so there is nothing to authorize yet. Phase 3 adds session-cookie
- * handshake authentication, per-event validation, rate limits and channel authz.
+ * The handshake reuses the same opaque session cookie as HTTP: the cookie is
+ * hashed and resolved against `sessions`, so revoked, expired, idle or
+ * restricted sessions are rejected. Unauthenticated sockets never connect.
+ * Phase 2 exposes only `hello` and a `presence:ping` acknowledgement.
  */
-export function createSocketGateway(app: FastifyInstance, config: ServerConfig): SocketIOServer {
+export function createSocketGateway(
+  app: FastifyInstance,
+  config: ServerConfig,
+  deps: SocketGatewayDeps,
+): SocketIOServer {
   const io = new SocketIOServer(app.server, {
     path: SOCKET_PATH,
     serveClient: false,
@@ -29,10 +58,41 @@ export function createSocketGateway(app: FastifyInstance, config: ServerConfig):
     },
   });
 
+  io.use(async (socket, next) => {
+    try {
+      const cookies = parseCookies(socket.handshake.headers.cookie);
+      const token = cookies[SESSION_COOKIE];
+      if (!token) return next(new Error('unauthorized'));
+      const auth = await deps.authService.resolveSession(token);
+      if (!auth) return next(new Error('unauthorized'));
+      socket.data.userId = auth.user.id;
+      socket.data.username = auth.user.username;
+      return next();
+    } catch {
+      return next(new Error('unauthorized'));
+    }
+  });
+
   io.on('connection', (socket) => {
-    app.log.debug({ socketId: socket.id }, 'socket connected (unauthenticated transport only)');
+    const userId = socket.data.userId as string;
+    const username = socket.data.username as string;
+    app.log.debug({ socketId: socket.id, userId }, 'authenticated socket connected');
+    socket.emit('hello', {
+      userId,
+      username,
+      serverTime: new Date().toISOString(),
+    });
+    socket.on('presence:ping', (_payload: unknown, ack?: unknown) => {
+      if (typeof ack === 'function') {
+        (ack as (value: unknown) => void)({
+          ok: true,
+          online: true,
+          serverTime: new Date().toISOString(),
+        });
+      }
+    });
     socket.on('disconnect', (reason) => {
-      app.log.debug({ socketId: socket.id, reason }, 'socket disconnected');
+      app.log.debug({ socketId: socket.id, userId, reason }, 'socket disconnected');
     });
   });
 

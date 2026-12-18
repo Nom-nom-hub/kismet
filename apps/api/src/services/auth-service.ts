@@ -1,0 +1,722 @@
+import { and, desc, eq, gt, isNull, lte, ne, or } from 'drizzle-orm';
+import {
+  EMAIL_VERIFICATION_TTL_HOURS,
+  PASSWORD_RESET_TTL_MINUTES,
+  expiryFromNow,
+  generateCsrfToken,
+  generateOpaqueToken,
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  passwordNeedsRehash,
+  sessionExpiry,
+  validatePasswordPolicy,
+  verifyPassword,
+} from '@kismet/auth';
+import {
+  AGE_POLICY_VERSION,
+  ERROR_CODES,
+  TERMS_VERSION,
+  type AuthResponse,
+  type RegisterResponse,
+  type SessionSummary,
+  type SessionUser,
+} from '@kismet/shared';
+import {
+  accountRestrictions,
+  emailVerificationTokens,
+  matchmakingPreferences,
+  passwordResetTokens,
+  profiles,
+  sessions,
+  userPreferences,
+  users,
+  type Database,
+} from '@kismet/database';
+import type { ChangePasswordInput, LoginInput, RegisterInput } from '@kismet/validation';
+import type { AppContext, RequestMeta } from '../context.js';
+import { AppError } from '../errors.js';
+import { writeAudit } from './audit.js';
+
+type UserRow = typeof users.$inferSelect;
+type SessionRow = typeof sessions.$inferSelect;
+
+export interface AuthContext {
+  session: SessionRow;
+  user: UserRow;
+}
+
+export function toSessionUser(user: UserRow): SessionUser {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    role: user.role,
+    status: user.status,
+    emailVerified: user.emailVerifiedAt !== null,
+    dateOfBirth: user.dateOfBirth,
+    ageAssuranceStatus: user.ageAssuranceStatus,
+    createdAt: user.createdAt.toISOString(),
+    termsVersion: user.termsVersion,
+    agePolicyVersion: user.agePolicyVersion,
+  };
+}
+
+/** Human-readable device label derived from the User-Agent header. */
+export function describeUserAgent(userAgent: string | null): string {
+  if (!userAgent) return 'Unknown device';
+  const ua = userAgent;
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Firefox\//.test(ua)
+        ? 'Firefox'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : /curl\//i.test(ua)
+              ? 'curl'
+              : 'Browser';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad|iOS/.test(ua)
+        ? 'iOS'
+        : /Mac OS X|Macintosh/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : null;
+  return os ? `${browser} on ${os}` : browser;
+}
+
+function policyError(
+  password: string,
+  context: { email?: string; username?: string; displayName?: string },
+) {
+  const result = validatePasswordPolicy(password, context);
+  if (result.ok) return;
+  const messages: Record<string, string> = {
+    TOO_SHORT: 'Password is too short.',
+    TOO_LONG: 'Password is too long.',
+    COMMON_PASSWORD: 'Choose a less common password.',
+    CONTAINS_IDENTIFIER: 'Do not use your name, username or email in your password.',
+  };
+  throw new AppError(
+    ERROR_CODES.VALIDATION_ERROR,
+    'The request contains invalid input.',
+    result.failures.map((failure) => ({
+      path: 'password',
+      code: failure,
+      message: messages[failure] ?? 'Password does not meet the policy.',
+    })),
+  );
+}
+
+export function createAuthService(ctx: AppContext) {
+  const { db, config, email } = ctx;
+  const devMode = config.NODE_ENV !== 'production' && email.transport === 'console';
+  const idleTimeoutMs = config.SESSION_IDLE_TIMEOUT_MINUTES * 60 * 1000;
+
+  let dummyHashPromise: Promise<string> | null = null;
+  const dummyHash = (): Promise<string> => {
+    dummyHashPromise ??= hashPassword('kismet-timing-equalisation-placeholder');
+    return dummyHashPromise;
+  };
+
+  const appLink = (path: string): string => `${config.APP_PUBLIC_URL.replace(/\/+$/, '')}${path}`;
+
+  async function activeRestriction(userId: string): Promise<'ban' | 'suspension' | null> {
+    const now = new Date();
+    const rows = await db
+      .select({ type: accountRestrictions.type })
+      .from(accountRestrictions)
+      .where(
+        and(
+          eq(accountRestrictions.userId, userId),
+          isNull(accountRestrictions.liftedAt),
+          lte(accountRestrictions.startsAt, now),
+          or(isNull(accountRestrictions.expiresAt), gt(accountRestrictions.expiresAt, now)),
+          or(eq(accountRestrictions.type, 'ban'), eq(accountRestrictions.type, 'suspension')),
+        ),
+      );
+    if (rows.some((row) => row.type === 'ban')) return 'ban';
+    if (rows.some((row) => row.type === 'suspension')) return 'suspension';
+    return null;
+  }
+
+  async function issueVerification(userId: string, to: string): Promise<string> {
+    const { token, tokenHash } = generateOpaqueToken();
+    await db.insert(emailVerificationTokens).values({
+      userId,
+      tokenHash,
+      expiresAt: expiryFromNow(EMAIL_VERIFICATION_TTL_HOURS * 60),
+    });
+    const link = appLink(`/verify-email?token=${encodeURIComponent(token)}`);
+    await email.send({
+      to,
+      subject: 'Verify your Kismet email address',
+      text: [
+        'Welcome to Kismet.',
+        '',
+        'Confirm your email address to finish creating your account:',
+        link,
+        '',
+        `This link expires in ${EMAIL_VERIFICATION_TTL_HOURS} hours.`,
+        'If you did not create a Kismet account, you can ignore this message.',
+      ].join('\n'),
+    });
+    return link;
+  }
+
+  return {
+    async register(input: RegisterInput, meta: RequestMeta): Promise<RegisterResponse> {
+      policyError(input.password, {
+        email: input.email,
+        username: input.username,
+        displayName: input.displayName,
+      });
+
+      const existingByEmail = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, input.email))
+        .limit(1);
+      if (existingByEmail.length > 0) {
+        // Do not reveal whether the address is registered. Tell the owner instead.
+        await email.send({
+          to: input.email,
+          subject: 'Someone tried to register with your Kismet email',
+          text: [
+            'An account already exists for this email address.',
+            'If this was you, sign in or reset your password:',
+            appLink('/login'),
+            appLink('/forgot-password'),
+          ].join('\n'),
+        });
+        return { status: 'verification_sent', email: input.email };
+      }
+
+      const existingByUsername = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.username, input.username))
+        .limit(1);
+      if (existingByUsername.length > 0) {
+        throw new AppError(ERROR_CODES.CONFLICT, 'That username is already taken.', [
+          { path: 'username', message: 'That username is already taken' },
+        ]);
+      }
+
+      const passwordHash = await hashPassword(input.password);
+      const now = new Date();
+      const userId = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(users)
+          .values({
+            email: input.email,
+            username: input.username,
+            passwordHash,
+            dateOfBirth: input.dateOfBirth,
+            termsAcceptedAt: now,
+            termsVersion: TERMS_VERSION,
+            agePolicyAcceptedAt: now,
+            agePolicyVersion: AGE_POLICY_VERSION,
+          })
+          .returning({ id: users.id });
+        if (!created) throw new Error('User insert returned no row');
+        await tx.insert(profiles).values({ userId: created.id, displayName: input.displayName });
+        await tx.insert(userPreferences).values({ userId: created.id });
+        await tx.insert(matchmakingPreferences).values({ userId: created.id });
+        return created.id;
+      });
+
+      const link = await issueVerification(userId, input.email);
+      await writeAudit(db, {
+        actorId: userId,
+        actorRole: 'member',
+        action: 'auth.register',
+        entityType: 'user',
+        entityId: userId,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+        metadata: {
+          termsVersion: TERMS_VERSION,
+          agePolicyVersion: AGE_POLICY_VERSION,
+          ageAssuranceStatus: 'self_declared',
+        },
+      });
+      return {
+        status: 'verification_sent',
+        email: input.email,
+        ...(devMode ? { devLink: link } : {}),
+      };
+    },
+
+    async verifyEmail(
+      token: string,
+      meta: RequestMeta,
+    ): Promise<{ verified: true; username: string }> {
+      const tokenHash = hashSessionToken(token);
+      const [row] = await db
+        .select()
+        .from(emailVerificationTokens)
+        .where(eq(emailVerificationTokens.tokenHash, tokenHash))
+        .limit(1);
+      if (!row || row.usedAt) {
+        throw new AppError(ERROR_CODES.INVALID_TOKEN, 'This verification link is not valid.');
+      }
+      if (row.expiresAt.getTime() <= Date.now()) {
+        throw new AppError(
+          ERROR_CODES.TOKEN_EXPIRED,
+          'This verification link has expired. Request a new one.',
+        );
+      }
+      const [user] = await db.select().from(users).where(eq(users.id, row.userId)).limit(1);
+      if (!user || user.status !== 'active') {
+        throw new AppError(ERROR_CODES.INVALID_TOKEN, 'This verification link is not valid.');
+      }
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(emailVerificationTokens)
+          .set({ usedAt: now })
+          .where(eq(emailVerificationTokens.id, row.id));
+        if (!user.emailVerifiedAt) {
+          await tx
+            .update(users)
+            .set({ emailVerifiedAt: now, updatedAt: now })
+            .where(eq(users.id, user.id));
+        }
+      });
+      await writeAudit(db, {
+        actorId: user.id,
+        actorRole: user.role,
+        action: 'auth.email_verified',
+        entityType: 'user',
+        entityId: user.id,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+      });
+      return { verified: true, username: user.username };
+    },
+
+    async resendVerification(emailAddress: string, meta: RequestMeta): Promise<RegisterResponse> {
+      const [user] = await db.select().from(users).where(eq(users.email, emailAddress)).limit(1);
+      let devLink: string | undefined;
+      if (user && user.status === 'active' && !user.emailVerifiedAt) {
+        devLink = await issueVerification(user.id, user.email);
+        await writeAudit(db, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'auth.verification_resent',
+          entityType: 'user',
+          entityId: user.id,
+          ipHash: meta.ipHash,
+          userAgent: meta.userAgent,
+        });
+      }
+      return {
+        status: 'verification_sent',
+        email: emailAddress,
+        ...(devMode && devLink ? { devLink } : {}),
+      };
+    },
+
+    async login(
+      input: LoginInput,
+      meta: RequestMeta,
+    ): Promise<AuthResponse & { token: string; sessionId: string; expiresAt: Date }> {
+      const [user] = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
+      const storedHash = user?.passwordHash ?? (await dummyHash());
+      const passwordOk = await verifyPassword(storedHash, input.password);
+
+      if (!user || !user.passwordHash || !passwordOk) {
+        await writeAudit(db, {
+          actorId: user?.id ?? null,
+          actorRole: user?.role ?? null,
+          action: 'auth.login_failed',
+          entityType: 'user',
+          entityId: user?.id,
+          ipHash: meta.ipHash,
+          userAgent: meta.userAgent,
+          metadata: { reason: 'invalid_credentials' },
+        });
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 'Email or password is incorrect.');
+      }
+
+      if (user.status === 'suspended' || user.status === 'deactivated') {
+        await writeAudit(db, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'auth.login_blocked',
+          entityType: 'user',
+          entityId: user.id,
+          ipHash: meta.ipHash,
+          userAgent: meta.userAgent,
+          metadata: { reason: user.status },
+        });
+        throw new AppError(ERROR_CODES.ACCOUNT_SUSPENDED, 'This account is suspended.');
+      }
+      if (user.status !== 'active' || user.deletedAt) {
+        throw new AppError(ERROR_CODES.UNAUTHENTICATED, 'Email or password is incorrect.');
+      }
+
+      const restriction = await activeRestriction(user.id);
+      if (restriction) {
+        await writeAudit(db, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'auth.login_blocked',
+          entityType: 'user',
+          entityId: user.id,
+          ipHash: meta.ipHash,
+          userAgent: meta.userAgent,
+          metadata: { reason: restriction },
+        });
+        throw restriction === 'ban'
+          ? new AppError(ERROR_CODES.ACCOUNT_BANNED, 'This account is banned.')
+          : new AppError(ERROR_CODES.ACCOUNT_SUSPENDED, 'This account is suspended.');
+      }
+
+      if (!user.emailVerifiedAt) {
+        throw new AppError(
+          ERROR_CODES.EMAIL_NOT_VERIFIED,
+          'Verify your email address before signing in.',
+        );
+      }
+
+      const now = new Date();
+      let passwordHash = user.passwordHash;
+      if (passwordNeedsRehash(user.passwordHash)) {
+        passwordHash = await hashPassword(input.password);
+      }
+      const { token, tokenHash } = generateSessionToken();
+      const expiresAt = sessionExpiry(now, config.SESSION_TTL_DAYS);
+      const [session] = await db
+        .insert(sessions)
+        .values({
+          userId: user.id,
+          tokenHash,
+          userAgent: meta.userAgent,
+          ipHash: meta.ipHash,
+          expiresAt,
+        })
+        .returning();
+      if (!session) throw new Error('Session insert returned no row');
+      await db
+        .update(users)
+        .set({ lastActiveAt: now, ...(passwordHash !== user.passwordHash ? { passwordHash } : {}) })
+        .where(eq(users.id, user.id));
+
+      await writeAudit(db, {
+        actorId: user.id,
+        actorRole: user.role,
+        action: 'auth.login',
+        entityType: 'session',
+        entityId: session.id,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+      });
+
+      return {
+        user: toSessionUser(user),
+        csrfToken: generateCsrfToken(),
+        token,
+        sessionId: session.id,
+        expiresAt,
+      };
+    },
+
+    async logout(auth: AuthContext, meta: RequestMeta): Promise<void> {
+      await db
+        .update(sessions)
+        .set({ revokedAt: new Date(), revokeReason: 'logout' })
+        .where(and(eq(sessions.id, auth.session.id), isNull(sessions.revokedAt)));
+      await writeAudit(db, {
+        actorId: auth.user.id,
+        actorRole: auth.user.role,
+        action: 'auth.logout',
+        entityType: 'session',
+        entityId: auth.session.id,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+      });
+    },
+
+    async changePassword(
+      auth: AuthContext,
+      input: ChangePasswordInput,
+      meta: RequestMeta,
+    ): Promise<void> {
+      const ok = await verifyPassword(auth.user.passwordHash ?? '', input.currentPassword);
+      if (!ok) {
+        throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'The request contains invalid input.', [
+          { path: 'currentPassword', message: 'Current password is incorrect' },
+        ]);
+      }
+      policyError(input.newPassword, {
+        email: auth.user.email,
+        username: auth.user.username,
+      });
+      if (input.currentPassword === input.newPassword) {
+        throw new AppError(ERROR_CODES.VALIDATION_ERROR, 'The request contains invalid input.', [
+          { path: 'newPassword', message: 'Choose a password you have not just used' },
+        ]);
+      }
+      const passwordHash = await hashPassword(input.newPassword);
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(users)
+          .set({ passwordHash, passwordChangedAt: now, updatedAt: now })
+          .where(eq(users.id, auth.user.id));
+        await tx
+          .update(sessions)
+          .set({ revokedAt: now, revokeReason: 'password_changed' })
+          .where(
+            and(
+              eq(sessions.userId, auth.user.id),
+              ne(sessions.id, auth.session.id),
+              isNull(sessions.revokedAt),
+            ),
+          );
+      });
+      await writeAudit(db, {
+        actorId: auth.user.id,
+        actorRole: auth.user.role,
+        action: 'auth.password_changed',
+        entityType: 'user',
+        entityId: auth.user.id,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+      });
+    },
+
+    async forgotPassword(emailAddress: string, meta: RequestMeta): Promise<RegisterResponse> {
+      const [user] = await db.select().from(users).where(eq(users.email, emailAddress)).limit(1);
+      let devLink: string | undefined;
+      if (user && user.status === 'active' && !user.deletedAt) {
+        const { token, tokenHash } = generateOpaqueToken();
+        const now = new Date();
+        await db.transaction(async (tx) => {
+          await tx
+            .update(passwordResetTokens)
+            .set({ usedAt: now })
+            .where(
+              and(eq(passwordResetTokens.userId, user.id), isNull(passwordResetTokens.usedAt)),
+            );
+          await tx.insert(passwordResetTokens).values({
+            userId: user.id,
+            tokenHash,
+            requestedIpHash: meta.ipHash,
+            expiresAt: expiryFromNow(PASSWORD_RESET_TTL_MINUTES),
+          });
+        });
+        const link = appLink(`/reset-password?token=${encodeURIComponent(token)}`);
+        await email.send({
+          to: user.email,
+          subject: 'Reset your Kismet password',
+          text: [
+            'We received a request to reset your Kismet password.',
+            '',
+            link,
+            '',
+            `This link expires in ${PASSWORD_RESET_TTL_MINUTES} minutes and can be used once.`,
+            'If you did not ask for this, you can ignore this message.',
+          ].join('\n'),
+        });
+        devLink = link;
+        await writeAudit(db, {
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'auth.password_reset_requested',
+          entityType: 'user',
+          entityId: user.id,
+          ipHash: meta.ipHash,
+          userAgent: meta.userAgent,
+        });
+      }
+      return {
+        status: 'verification_sent',
+        email: emailAddress,
+        ...(devMode && devLink ? { devLink } : {}),
+      };
+    },
+
+    async resetPassword(token: string, newPassword: string, meta: RequestMeta): Promise<void> {
+      const tokenHash = hashSessionToken(token);
+      const [row] = await db
+        .select()
+        .from(passwordResetTokens)
+        .where(eq(passwordResetTokens.tokenHash, tokenHash))
+        .limit(1);
+      if (!row || row.usedAt) {
+        throw new AppError(ERROR_CODES.INVALID_TOKEN, 'This reset link is not valid.');
+      }
+      if (row.expiresAt.getTime() <= Date.now()) {
+        throw new AppError(
+          ERROR_CODES.TOKEN_EXPIRED,
+          'This reset link has expired. Request a new one.',
+        );
+      }
+      const [user] = await db.select().from(users).where(eq(users.id, row.userId)).limit(1);
+      if (!user || user.status !== 'active' || user.deletedAt) {
+        throw new AppError(ERROR_CODES.INVALID_TOKEN, 'This reset link is not valid.');
+      }
+      policyError(newPassword, { email: user.email, username: user.username });
+      const passwordHash = await hashPassword(newPassword);
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(users)
+          .set({
+            passwordHash,
+            passwordChangedAt: now,
+            emailVerifiedAt: user.emailVerifiedAt ?? now,
+            updatedAt: now,
+          })
+          .where(eq(users.id, user.id));
+        await tx
+          .update(passwordResetTokens)
+          .set({ usedAt: now })
+          .where(eq(passwordResetTokens.id, row.id));
+        await tx
+          .update(sessions)
+          .set({ revokedAt: now, revokeReason: 'password_reset' })
+          .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt)));
+      });
+      await writeAudit(db, {
+        actorId: user.id,
+        actorRole: user.role,
+        action: 'auth.password_reset',
+        entityType: 'user',
+        entityId: user.id,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+      });
+    },
+
+    /** Resolves a raw session cookie value. Returns null for any invalid or revoked session. */
+    async resolveSession(token: string): Promise<AuthContext | null> {
+      const tokenHash = hashSessionToken(token);
+      const [row] = await db
+        .select({ session: sessions, user: users })
+        .from(sessions)
+        .innerJoin(users, eq(sessions.userId, users.id))
+        .where(eq(sessions.tokenHash, tokenHash))
+        .limit(1);
+      if (!row) return null;
+      const { session, user } = row;
+      const now = new Date();
+      if (session.revokedAt) return null;
+      if (session.expiresAt.getTime() <= now.getTime()) return null;
+      if (session.lastSeenAt.getTime() + idleTimeoutMs <= now.getTime()) {
+        await db
+          .update(sessions)
+          .set({ revokedAt: now, revokeReason: 'idle_timeout' })
+          .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)));
+        return null;
+      }
+      if (user.status !== 'active' || user.deletedAt) {
+        await db
+          .update(sessions)
+          .set({ revokedAt: now, revokeReason: 'account_status' })
+          .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)));
+        return null;
+      }
+      const restriction = await activeRestriction(user.id);
+      if (restriction) {
+        await db
+          .update(sessions)
+          .set({ revokedAt: now, revokeReason: `account_${restriction}` })
+          .where(and(eq(sessions.id, session.id), isNull(sessions.revokedAt)));
+        return null;
+      }
+      if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
+        await db.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, session.id));
+        await db.update(users).set({ lastActiveAt: now }).where(eq(users.id, user.id));
+      }
+      return { session, user };
+    },
+
+    async listSessions(userId: string, currentSessionId: string): Promise<SessionSummary[]> {
+      const rows = await db
+        .select()
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.userId, userId),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, new Date()),
+          ),
+        )
+        .orderBy(desc(sessions.lastSeenAt));
+      return rows.map((row) => ({
+        id: row.id,
+        current: row.id === currentSessionId,
+        userAgent: row.userAgent,
+        deviceLabel: describeUserAgent(row.userAgent),
+        createdAt: row.createdAt.toISOString(),
+        lastSeenAt: row.lastSeenAt.toISOString(),
+        expiresAt: row.expiresAt.toISOString(),
+      }));
+    },
+
+    async revokeSession(
+      userId: string,
+      sessionId: string,
+      meta: RequestMeta,
+    ): Promise<{ revoked: true }> {
+      const updated = await db
+        .update(sessions)
+        .set({ revokedAt: new Date(), revokeReason: 'user_revoked' })
+        .where(
+          and(eq(sessions.id, sessionId), eq(sessions.userId, userId), isNull(sessions.revokedAt)),
+        )
+        .returning({ id: sessions.id });
+      if (updated.length === 0) {
+        throw new AppError(ERROR_CODES.NOT_FOUND, 'Session not found.');
+      }
+      await writeAudit(db, {
+        actorId: userId,
+        action: 'auth.session_revoked',
+        entityType: 'session',
+        entityId: sessionId,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+      });
+      return { revoked: true };
+    },
+
+    async revokeAllSessions(
+      userId: string,
+      keepSessionId: string | null,
+      meta: RequestMeta,
+    ): Promise<{ revoked: number }> {
+      const conditions = [eq(sessions.userId, userId), isNull(sessions.revokedAt)];
+      if (keepSessionId) conditions.push(ne(sessions.id, keepSessionId));
+      const updated = await db
+        .update(sessions)
+        .set({ revokedAt: new Date(), revokeReason: 'revoked_all' })
+        .where(and(...conditions))
+        .returning({ id: sessions.id });
+      await writeAudit(db, {
+        actorId: userId,
+        action: 'auth.sessions_revoked_all',
+        entityType: 'user',
+        entityId: userId,
+        ipHash: meta.ipHash,
+        userAgent: meta.userAgent,
+        metadata: { revoked: updated.length },
+      });
+      return { revoked: updated.length };
+    },
+  };
+}
+
+export type AuthService = ReturnType<typeof createAuthService>;
+export type { Database };
