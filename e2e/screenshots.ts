@@ -212,6 +212,23 @@ async function captureMemberScreens(context: BrowserContext, viewportName: strin
   await shot(page, viewportName, 'room-page');
   await shotElement(page, 'group-video-panel', viewportName, 'room-video-unconfigured');
 
+  // Room chat: send one message in the room and capture the chat panel.
+  await page.getByTestId('room-chat-input').fill('Welcome to Sunday Film Club!');
+  await page.getByTestId('room-chat-send').click();
+  await page.getByTestId('room-message').first().waitFor();
+  await shotElement(page, 'room-chat', viewportName, 'room-chat');
+
+  // Invite link: create one from the host panel, capture the one-time link, then open the invite page.
+  await page.getByTestId('room-invite-create-link').click();
+  await page.getByTestId('invite-link-box').waitFor();
+  await shotElement(page, 'invite-link-box', viewportName, 'room-invite-link');
+  const inviteUrl = await page.getByTestId('invite-link-output').inputValue();
+  const invitePath = new URL(inviteUrl).pathname;
+  await page.goto(invitePath);
+  await page.getByTestId('room-invite-page').waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'room-invite-page');
+
   await page.goto('/events');
   await page.getByRole('heading', { name: 'Events', exact: true }).waitFor();
   await page.waitForLoadState('networkidle');
