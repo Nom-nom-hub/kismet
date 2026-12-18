@@ -23,7 +23,6 @@ async function main(): Promise<void> {
     console.info(`[stack] ${signal}: shutting down`);
     await stopStack(stack);
     rmSync(stack.uploadDir, { recursive: true, force: true });
-    process.exit(0);
   };
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
@@ -31,5 +30,7 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   console.error(`[stack] Failed to start:\n${formatDatabaseError(error)}`);
-  process.exit(1);
+  // Do not call process.exit() here: embedded-postgres registers async exit hooks, and a
+  // synchronous exit prints a noisy termination notice instead of closing cleanly.
+  process.exitCode = 1;
 });

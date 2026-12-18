@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tsxCommand } from '@kismet/config/local-commands';
 import { createDatabasePool, createDb } from '@kismet/database';
 import { runMigrations } from '@kismet/database/migrator';
 import { seedDatabase } from '@kismet/database/seed';
@@ -21,7 +22,7 @@ async function main(): Promise<void> {
   const backupDir = mkdtempSync(join(tmpdir(), 'kismet-backup-drill-'));
   const targetUrl = new URL(embedded.connectionString);
   targetUrl.pathname = '/kismet_restore';
-  const tsx = join(root, 'node_modules', '.bin', 'tsx');
+  const tsx = tsxCommand(root, []);
 
   try {
     const sourcePool = createDatabasePool({ connectionString: embedded.connectionString, max: 2 });
@@ -45,7 +46,7 @@ async function main(): Promise<void> {
     const before = await counts(sourcePool);
     await sourcePool.end();
 
-    execFileSync(tsx, ['scripts/db-backup.ts'], {
+    execFileSync(tsx.command, [...tsx.args, 'scripts/db-backup.ts'], {
       cwd: root,
       env: { ...process.env, DATABASE_URL: embedded.connectionString, BACKUP_DIR: backupDir },
       stdio: 'inherit',
@@ -54,11 +55,15 @@ async function main(): Promise<void> {
     // Fresh target database in the same embedded server (no schema, no rows).
     await embeddedCreateDatabase(embedded, 'kismet_restore');
 
-    execFileSync(tsx, ['scripts/db-restore.ts', join(backupDir, 'kismet-latest.jsonl.gz')], {
-      cwd: root,
-      env: { ...process.env, TARGET_DATABASE_URL: targetUrl.toString() },
-      stdio: 'inherit',
-    });
+    execFileSync(
+      tsx.command,
+      [...tsx.args, 'scripts/db-restore.ts', join(backupDir, 'kismet-latest.jsonl.gz')],
+      {
+        cwd: root,
+        env: { ...process.env, TARGET_DATABASE_URL: targetUrl.toString() },
+        stdio: 'inherit',
+      },
+    );
 
     const targetPool = createDatabasePool({ connectionString: targetUrl.toString(), max: 2 });
     const after = await counts(targetPool);

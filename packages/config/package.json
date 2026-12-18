@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./local-commands": "./src/local-commands.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
