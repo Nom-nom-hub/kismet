@@ -7,6 +7,7 @@ import {
   MapPin,
   Pencil,
   ShieldQuestion,
+  Video,
 } from 'lucide-react';
 import type { PublicProfile as PublicProfileData } from '@kismet/shared';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@kismet/ui';
 import { apiRequest, assetUrl, isApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useCall } from '../lib/call';
 import { PublicLayout } from '../components/PublicLayout';
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -94,6 +96,7 @@ export function PublicProfile() {
           <ProfileView
             profile={query.data}
             isOwnProfile={me?.user.username === query.data.username}
+            canCall={Boolean(me) && me?.user.username !== query.data.username}
           />
         )}
       </div>
@@ -104,12 +107,20 @@ export function PublicProfile() {
 function ProfileView({
   profile,
   isOwnProfile,
+  canCall,
 }: {
   profile: PublicProfileData;
   isOwnProfile: boolean;
+  canCall: boolean;
 }) {
   const location = [profile.city, profile.countryCode].filter(Boolean).join(', ');
   const joined = memberSince(profile.memberSince);
+  const { startCall, state } = useCall();
+  const callBusy =
+    state.phase !== 'idle' &&
+    state.phase !== 'ended' &&
+    state.phase !== 'failed' &&
+    state.phase !== 'media-denied';
 
   return (
     <article className="animate-fade-up">
@@ -144,6 +155,23 @@ function ProfileView({
                   Edit profile
                 </Button>
               </Link>
+            ) : canCall ? (
+              <div className="sm:pb-1">
+                <Button
+                  size="sm"
+                  disabled={callBusy}
+                  onClick={() =>
+                    void startCall({
+                      username: profile.username,
+                      displayName: profile.displayName,
+                      avatarUrl: profile.avatarUrl,
+                    })
+                  }
+                  leftIcon={<Video className="size-3.5" aria-hidden="true" />}
+                >
+                  Start video call
+                </Button>
+              </div>
             ) : null}
           </div>
 
