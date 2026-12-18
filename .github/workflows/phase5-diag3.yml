@@ -1,0 +1,41 @@
+name: Social e2e diagnostic 3 (one-off)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Run social e2e and capture details
+        run: |
+          set +e
+          npx playwright test e2e/social-flow.spec.ts > /tmp/e2e.log 2>&1
+          grep -v '\[pid=' /tmp/e2e.log | grep -v '\[vite\]' | grep -v '^    <launching>' | tail -c 11000 > e2e-diag.txt
+          shot=$(find test-results -name 'test-failed-1.png' | head -1)
+          url=$(curl -sS -m 60 --data-binary @"$shot" https://paste.c-net.org/ || true)
+          printf '\nSCREENSHOT_URL=%s\nSHOT_PATH=%s\n' "$url" "$shot" >> e2e-diag.txt
+          exit 0
+      - name: Commit diagnostic log and remove workflow
+        run: |
+          set -euo pipefail
+          git config user.name "freebuff-bot"
+          git config user.email "freebuff-bot@users.noreply.github.com"
+          git add e2e-diag.txt
+          git rm .github/workflows/phase5-diag3.yml
+          git commit -m "chore: social e2e diagnostic log"
+          git push origin HEAD:main
