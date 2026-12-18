@@ -1,0 +1,71 @@
+name: Phase 3 e2e fixes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Apply the call and e2e fixes
+        run: |
+          node - <<'NODE'
+const fs = require('fs');
+const pairs = [
+  [
+    "apps/web/src/lib/call.tsx",
+    "    socket.on('connect', () => engine.handleSocketEvent('connect'));\n    socket.on('disconnect', () => engine.handleSocketEvent('disconnect'));",
+    "    socket.on('connect', () => {\n      document.documentElement.dataset.signaling = 'connected';\n      engine.handleSocketEvent('connect');\n    });\n    socket.on('disconnect', () => {\n      document.documentElement.dataset.signaling = 'disconnected';\n      engine.handleSocketEvent('disconnect');\n    });"
+  ],
+  [
+    "apps/web/src/lib/call.tsx",
+    "      socket.removeAllListeners();\n      socket.disconnect();",
+    "      socket.removeAllListeners();\n      socket.disconnect();\n      delete document.documentElement.dataset.signaling;"
+  ],
+  [
+    "apps/web/src/lib/call-engine.ts",
+    "        this.resetMedia();\n        this.dispatch({ type: 'ended', reason: payload.reason ?? 'hangup' });\n        return;",
+    "        this.resetMedia();\n        // A remote `hangup` is the other person leaving; the local user did not end it.\n        const reason = payload.reason === 'hangup' ? 'peer_left' : (payload.reason ?? 'hangup');\n        this.dispatch({ type: 'ended', reason });\n        return;"
+  ],
+  [
+    "apps/web/src/__tests__/call-engine.test.ts",
+    "    const { engine } = await startConnectedCall();\n    await engine.handleServerEvent('call.ended', { callId: CALL_ID, reason: 'peer_left' });\n    expect(engine.getState().phase).toBe('ended');\n    expect(engine.getState().endReason).toBe('peer_left');\n  });",
+    "    const { engine } = await startConnectedCall();\n    await engine.handleServerEvent('call.ended', { callId: CALL_ID, reason: 'peer_left' });\n    expect(engine.getState().phase).toBe('ended');\n    expect(engine.getState().endReason).toBe('peer_left');\n\n    // The other side hanging up is shown as the other person leaving the call.\n    const remote = await startConnectedCall();\n    await remote.engine.handleServerEvent('call.ended', { callId: CALL_ID, reason: 'hangup' });\n    expect(remote.engine.getState().phase).toBe('ended');\n    expect(remote.engine.getState().endReason).toBe('peer_left');\n  });"
+  ],
+  [
+    "e2e/call-flow.spec.ts",
+    "  await page.getByRole('button', { name: 'Log in' }).click();\n  await page.waitForURL(/\\/$/);\n  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();\n  // Let the signaling socket finish its handshake before any invite is sent.\n  await expect\n    .poll(() =>\n      page.evaluate(() => {\n        const entry = performance\n          .getEntriesByType('resource')\n          .some((item) => item.name.includes('/socket.io/'));\n        return entry;\n      }),\n    )\n    .toBe(true);\n  await page.waitForTimeout(500);\n}",
+    "  await page.getByRole('button', { name: 'Log in' }).click();\n  await page.waitForURL(/\\/(onboarding)?$/);\n  // Seeded demo members have a profile but finish onboarding on first sign-in.\n  if (new URL(page.url()).pathname === '/onboarding') {\n    await page.getByRole('button', { name: 'Finish setup' }).click();\n    await page.waitForURL(/\\/u\\//);\n    await page.goto('/');\n  }\n  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();\n  // Wait until the signaling socket reports its authenticated connection.\n  await page.waitForSelector('html[data-signaling=\"connected\"]', { state: 'attached' });\n}"
+  ],
+  [
+    "e2e/auth-flow.spec.ts",
+    "  await expect(page.getByRole('heading', { name: 'Finish your profile' })).toBeVisible();",
+    "  await expect(page.getByText('Finish your profile')).toBeVisible();\n  await expect(page.getByRole('heading', { name: 'Make it easy to find you' })).toBeVisible();"
+  ]
+];
+for (const p of pairs) {
+  const text = fs.readFileSync(p.file, 'utf8');
+  if (!text.includes(p.old)) throw new Error('pattern not found in ' + p.file);
+  fs.writeFileSync(p.file, text.replace(p.old, p.new));
+}
+console.log('patched', pairs.length, 'replacements');
+NODE
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/web/src/lib/call.tsx apps/web/src/lib/call-engine.ts apps/web/src/__tests__/call-engine.test.ts e2e/call-flow.spec.ts e2e/auth-flow.spec.ts
+          git commit -m "fix: align call end reason and e2e helpers with the onboarding flow"
+          git push origin HEAD:main
