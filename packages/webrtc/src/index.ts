@@ -9,7 +9,7 @@ import { createHmac } from 'node:crypto';
  */
 export type IceTransportPolicy = 'all' | 'relay';
 
-export const DEFAULT_ICE_TRANSPORT_POLICY: IceTransportPolicy = 'all';
+export const DEFAULT_ICE_TRANSPORT_POLICY: IceTransportPolicy = 'relay';
 
 export interface IceServerConfig {
   urls: string[];
@@ -60,8 +60,12 @@ export function buildIceServers(input: IceServersInput): IceServerConfig[] {
   return servers;
 }
 
+/**
+ * Relay-first privacy default: only relay candidates are gathered, so peers never learn each
+ * other's IP address. Operators can explicitly opt down with ICE_TRANSPORT_POLICY=all.
+ */
 export function resolveIceTransportPolicy(value: string | undefined): IceTransportPolicy {
-  return value === 'relay' ? 'relay' : DEFAULT_ICE_TRANSPORT_POLICY;
+  return value === 'all' ? 'all' : DEFAULT_ICE_TRANSPORT_POLICY;
 }
 
 export interface TurnCredentialOptions {

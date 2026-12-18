@@ -121,15 +121,34 @@ describe('loadServerConfig', () => {
         EMAIL_TRANSPORT: 'smtp',
       }),
     ).toThrow(/EMAIL_SMTP_URL/);
-    const config = loadServerConfig({
+    const productionEnv = {
       ...BASE_ENV,
       NODE_ENV: 'production',
       IP_HASH_SECRET: 'x',
       CORS_ORIGINS: 'https://kismet.example',
       EMAIL_TRANSPORT: 'smtp',
       EMAIL_SMTP_URL: 'smtp://mail.example:587',
+    };
+    // Relay-only is the default, so production needs a TURN relay.
+    expect(() => loadServerConfig(productionEnv)).toThrow(/TURN_URLS/);
+    const config = loadServerConfig({
+      ...productionEnv,
+      TURN_URLS: 'turn:turn.kismet.example:3478?transport=udp',
+      TURN_STATIC_AUTH_SECRET: 'a-very-long-local-secret',
     });
     expect(config.NODE_ENV).toBe('production');
+    expect(config.ICE_TRANSPORT_POLICY).toBe('relay');
+    // Operators can opt down to direct connections explicitly.
+    const direct = loadServerConfig({ ...productionEnv, ICE_TRANSPORT_POLICY: 'all' });
+    expect(direct.ICE_TRANSPORT_POLICY).toBe('all');
+  });
+
+  it('defaults to the relay-only ICE policy', () => {
+    const config = loadServerConfig(BASE_ENV);
+    expect(config.ICE_TRANSPORT_POLICY).toBe('relay');
+    expect(
+      loadServerConfig({ ...BASE_ENV, ICE_TRANSPORT_POLICY: 'all' }).ICE_TRANSPORT_POLICY,
+    ).toBe('all');
   });
 });
 

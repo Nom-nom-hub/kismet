@@ -40,12 +40,13 @@ describe('buildIceServers', () => {
 });
 
 describe('relay policy', () => {
-  it('defaults to all candidates and only switches to relay when asked', () => {
-    expect(DEFAULT_ICE_TRANSPORT_POLICY).toBe('all');
-    expect(resolveIceTransportPolicy(undefined)).toBe('all');
+  it('defaults to relay and only allows all candidates when asked', () => {
+    expect(DEFAULT_ICE_TRANSPORT_POLICY).toBe('relay');
+    expect(resolveIceTransportPolicy(undefined)).toBe('relay');
     expect(resolveIceTransportPolicy('relay')).toBe('relay');
-    expect(resolveIceTransportPolicy('ALL')).toBe('all');
-    expect(resolveIceTransportPolicy('nonsense')).toBe('all');
+    expect(resolveIceTransportPolicy('all')).toBe('all');
+    expect(resolveIceTransportPolicy('ALL')).toBe('relay');
+    expect(resolveIceTransportPolicy('nonsense')).toBe('relay');
   });
 });
 

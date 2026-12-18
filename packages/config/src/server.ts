@@ -82,7 +82,7 @@ const baseServerConfigSchema = z.object({
   TURN_URLS: csvOfStrings,
   TURN_STATIC_AUTH_SECRET: optionalString,
   TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
-  ICE_TRANSPORT_POLICY: z.enum(['all', 'relay']).default('all'),
+  ICE_TRANSPORT_POLICY: z.enum(['all', 'relay']).default('relay'),
 
   LIVEKIT_ENABLED: booleanFromString(false),
   LIVEKIT_URL: optionalString,
@@ -153,6 +153,17 @@ export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ct
       message: 'EMAIL_TRANSPORT must be smtp in production (console transport never delivers mail)',
     });
   }
+  if (
+    config.ICE_TRANSPORT_POLICY === 'relay' &&
+    config.TURN_URLS.length === 0 &&
+    config.NODE_ENV === 'production'
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['TURN_URLS'],
+      message: 'TURN_URLS is required when ICE_TRANSPORT_POLICY=relay in production',
+    });
+  }
   if (config.LIVEKIT_ENABLED) {
     for (const key of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'] as const) {
       if (!config[key]) {
@@ -179,7 +190,7 @@ export class ConfigError extends Error {
 }
 
 /** Formats issues as `ENV_VAR: message`. Values are never included. */
-export function formatConfigIssues(error: z.ZodError): string[] {
+function formatConfigIssues(error: z.ZodError): string[] {
   return error.issues.map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`);
 }
 
