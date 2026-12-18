@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Environment — never commit secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local data
+.pgdata/
+pgdata/
+.embedded-postgres/
+*.log
+logs/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Tool caches
+.eslintcache
+.vitest/
+playwright-report/
+test-results/
+.tmp-dev/
