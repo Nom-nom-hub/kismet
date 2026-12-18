@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+package-lock.json
+packages/database/drizzle/meta
+brand/*.png
+brand/*.ico
+apps/web/public/*.png
+apps/web/public/*.ico
+apps/web/public/*.svg
+apps/admin/public/*.png
+apps/admin/public/*.ico
+apps/admin/public/*.svg
