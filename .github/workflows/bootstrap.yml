@@ -1,0 +1,71 @@
+name: Bootstrap generated files
+
+# One-off helper: regenerates files that were missing from the repository
+# (package-lock.json, brand/logo-mark-1024.png, the initial Drizzle snapshot)
+# and commits them to main. Deleted once the files are in place.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies (creates package-lock.json)
+        run: npm install --no-audit --no-fund
+
+      - name: Regenerate brand PNG assets
+        run: npm run brand:assets
+
+      - name: Regenerate initial Drizzle snapshot when missing
+        run: |
+          node --input-type=module <<'EOF'
+          import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+          import { tmpdir } from 'node:os';
+          import { join } from 'node:path';
+          import { execFileSync } from 'node:child_process';
+
+          const target = 'packages/database/drizzle/meta/0000_snapshot.json';
+          if (!existsSync(target)) {
+            const backup = join(tmpdir(), 'drizzle-orig');
+            rmSync(backup, { recursive: true, force: true });
+            cpSync('packages/database/drizzle', backup, { recursive: true });
+            rmSync('packages/database/drizzle', { recursive: true, force: true });
+            execFileSync('npx', ['drizzle-kit', 'generate', '--name=initial_schema'], {
+              cwd: 'packages/database',
+              stdio: 'inherit',
+            });
+            const snap = JSON.parse(readFileSync('packages/database/drizzle/meta/0000_snapshot.json', 'utf8'));
+            snap.id = 'e6895d46-ce37-4b85-b3b9-fa6d83148a19';
+            snap.prevId = '00000000-0000-0000-0000-000000000000';
+            rmSync('packages/database/drizzle', { recursive: true, force: true });
+            cpSync(backup, 'packages/database/drizzle', { recursive: true });
+            writeFileSync(target, JSON.stringify(snap, null, 2));
+            console.log('wrote', target);
+          } else {
+            console.log(target, 'already present');
+          }
+          EOF
+
+      - name: Commit generated files
+        run: |
+          git config user.name "Kismet Build"
+          git config user.email "noreply@kismet.local"
+          git add package-lock.json brand/logo-mark-1024.png packages/database/drizzle/meta/0000_snapshot.json
+          if git diff --cached --quiet; then
+            echo "Nothing to commit"
+          else
+            git commit -m "chore: add lockfile, 1024px brand mark and initial Drizzle snapshot"
+            git push origin HEAD:main
+          fi
