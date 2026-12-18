@@ -18,8 +18,8 @@ jobs:
       - name: Fetch and apply Phase 10 payload
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 "https://tmpfiles.org/dl/1797603085.d27459451cba05f7/wmAYBQcYMLWR/p10.tgz" -o /tmp/p10.tgz
-          echo "d69d7f915205a6e49bfd12e9b4e34eaa697be0df0468d7fef28a9d255461fae5  /tmp/p10.tgz" | sha256sum -c -
+          curl -fsSL --retry 3 "https://tmpfiles.org/dl/1797603186.5eca0978f6dbb2e7/w9AiBrcWTBbR/p10.tgz" -o /tmp/p10.tgz
+          echo "0f479e206acf29d0e4a315445d3e08dfd9f623597d1df06687868820621262f1  /tmp/p10.tgz" | sha256sum -c -
           tar -xzf /tmp/p10.tgz
           python3 phase10-patch.py
           rm -f phase10-patch.py
