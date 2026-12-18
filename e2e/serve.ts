@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs';
+import { formatDatabaseError } from '@kismet/database';
 import { startStack, stopStack } from './stack.js';
 
 /**
@@ -29,6 +30,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error('[stack] Failed to start:', error instanceof Error ? error.message : error);
+  console.error(`[stack] Failed to start:\n${formatDatabaseError(error)}`);
   process.exit(1);
 });

@@ -2,6 +2,7 @@ import { count, eq } from 'drizzle-orm';
 import { hashPassword } from '@kismet/auth';
 import { directConversationKey } from '@kismet/messaging';
 import { createDatabasePool, createDb } from './index.js';
+import { formatDatabaseError } from './error-format.js';
 import { defaultServerEnv } from './cli-env.js';
 import type { Database, DatabasePool } from './index.js';
 import * as s from './schema/index.js';
@@ -633,7 +634,7 @@ async function main(): Promise<void> {
 const isCliEntry = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
 if (isCliEntry) {
   main().catch((error: unknown) => {
-    console.error('[seed] Failed:', error instanceof Error ? error.message : error);
+    console.error(`[seed] Failed:\n${formatDatabaseError(error)}`);
     process.exitCode = 1;
   });
 }

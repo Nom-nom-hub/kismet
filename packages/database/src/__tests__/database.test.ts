@@ -189,6 +189,13 @@ describe('seed', () => {
       .where(eq(s.userPreferences.userId, SEED_IDS.users.mira));
     expect(pref[0]?.theme).toBe('dark');
   });
+
+  it('uses UTF8 on a fresh embedded database so emoji seed data is stored', async () => {
+    const result = await pool.query<{ server_encoding: string }>('show server_encoding');
+    expect(result.rows[0]?.server_encoding).toBe('UTF8');
+    const reactions = await db.select().from(s.messageReactions);
+    expect(reactions.some((row) => row.emoji === '🔥')).toBe(true);
+  });
 });
 
 describe('constraints', () => {

@@ -47,6 +47,9 @@ export async function startEmbeddedDatabase(): Promise<EmbeddedDatabase> {
     password,
     port,
     persistent: false,
+    // Force UTF8 with the portable C locale. On Windows, initdb otherwise picks the
+    // system ANSI code page (for example WIN1252), which cannot store the emoji in seed data.
+    initdbFlags: ['--encoding=UTF8', '--locale=C'],
     onLog: () => undefined,
     onError: () => undefined,
   });

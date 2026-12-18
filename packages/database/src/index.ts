@@ -5,6 +5,7 @@ import * as schema from './schema/index.js';
 
 export { schema };
 export * from './schema/index.js';
+export { formatDatabaseError, redactSensitiveText } from './error-format.js';
 
 export type DatabasePool = pg.Pool;
 export type Database = ReturnType<typeof createDb>;
