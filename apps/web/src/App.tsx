@@ -1,14 +1,140 @@
-import { Route, Routes } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { LoadingState } from '@kismet/ui';
+import { AppShell } from './components/AppShell';
+import { RequireAuth, RequireOnboarded } from './components/RequireAuth';
+import { readCookie } from './lib/api';
+import { AuthProvider, useAuth } from './lib/auth';
+import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
 import { NotFound } from './pages/NotFound';
+import { Onboarding } from './pages/Onboarding';
+import { PublicProfile } from './pages/PublicProfile';
 import { StyleGuide } from './pages/StyleGuide';
+import { ForgotPassword } from './pages/auth/ForgotPassword';
+import { Login } from './pages/auth/Login';
+import { Register } from './pages/auth/Register';
+import { ResetPassword } from './pages/auth/ResetPassword';
+import { VerifyEmail } from './pages/auth/VerifyEmail';
+import { AccountSettings } from './pages/settings/AccountSettings';
+import { DataSettings } from './pages/settings/DataSettings';
+import { PrivacySettings } from './pages/settings/PrivacySettings';
+import { ProfileSettings } from './pages/settings/ProfileSettings';
+import { SessionsSettings } from './pages/settings/SessionsSettings';
+import { SettingsLayout } from './pages/settings/SettingsLayout';
+
+function FullPageLoading() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-ink-950">
+      <LoadingState label="Loading Kismet…" />
+    </div>
+  );
+}
+
+/** `/` shows the landing page to guests and the member home to signed-in members. */
+function HomeRoute() {
+  const { me, isLoading } = useAuth();
+  // The CSRF cookie is readable and only exists for signed-in sessions, so it is a
+  // cheap hint to show a loader instead of flashing the landing page after login.
+  if (isLoading && readCookie('kismet_csrf')) return <FullPageLoading />;
+  if (!me) return <Landing />;
+  return (
+    <RequireOnboarded>
+      <AppShell>
+        <Home />
+      </AppShell>
+    </RequireOnboarded>
+  );
+}
+
+/** Auth pages are for guests; signed-in members are sent to their home. */
+function GuestOnly({ children }: { children: ReactNode }) {
+  const { me, isLoading } = useAuth();
+  if (isLoading) return <FullPageLoading />;
+  if (me) return <Navigate to={me.onboardingComplete ? '/' : '/onboarding'} replace />;
+  return <>{children}</>;
+}
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route path="/styleguide" element={<StyleGuide />} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route path="/" element={<HomeRoute />} />
+        <Route
+          path="/login"
+          element={
+            <GuestOnly>
+              <Login />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <GuestOnly>
+              <Register />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="/verify-email"
+          element={
+            <GuestOnly>
+              <VerifyEmail />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="/forgot-password"
+          element={
+            <GuestOnly>
+              <ForgotPassword />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="/reset-password"
+          element={
+            <GuestOnly>
+              <ResetPassword />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="/onboarding"
+          element={
+            <RequireAuth>
+              <AppShell>
+                <Onboarding />
+              </AppShell>
+            </RequireAuth>
+          }
+        />
+        <Route path="/u/:username" element={<PublicProfile />} />
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth>
+              <RequireOnboarded>
+                <AppShell>
+                  <SettingsLayout />
+                </AppShell>
+              </RequireOnboarded>
+            </RequireAuth>
+          }
+        >
+          <Route index element={<Navigate to="account" replace />} />
+          <Route path="account" element={<AccountSettings />} />
+          <Route path="profile" element={<ProfileSettings />} />
+          <Route path="privacy" element={<PrivacySettings />} />
+          <Route path="sessions" element={<SessionsSettings />} />
+          <Route path="data" element={<DataSettings />} />
+        </Route>
+        <Route path="/styleguide" element={<StyleGuide />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AuthProvider>
   );
 }
+
+export { Outlet };

@@ -40,7 +40,7 @@ export function ApiStatusPill() {
       className="inline-flex items-center gap-2 rounded-full border border-tide-500/30 bg-tide-500/10 px-3 py-1 text-xs text-tide-300"
       data-testid="api-status"
     >
-      <span className="size-2 rounded-full bg-tide-500 animate-pulse-ring" aria-hidden="true" />
+      <span className="size-2 rounded-full bg-tide-500" aria-hidden="true" />
       API {health.status} · v{health.version} · {health.environment}
     </span>
   );
