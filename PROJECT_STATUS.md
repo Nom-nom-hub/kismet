@@ -62,7 +62,8 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
   (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`), two isolated contexts
   on the local stack; asserts a real peer connection connects with live remote video frames on
   both sides, mute/camera toggles, camera switch, hang up, declined call, page refresh mid-call.
-  **E2E**
+  **E2E passed**: GitHub Actions CI run `50229869449` (run 87) on commit `b1166b7`, all 6
+  Playwright tests passed.
 - Relayed call through a real TURN server / Compose / TLS TURN — **State**: **NOT verified**;
   **Notes**: needs a machine with Docker or a reachable TURN server. `docker compose config`
   was not run either (no Docker here); the Compose YAML and `.env.example` were updated and
@@ -101,13 +102,16 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - `npm run build` — **Result**: Passed (exit 0): web + admin Vite builds and api tsup bundle
 - Playwright (`npm run test:e2e`, auth flow + two-context call flow) — **Result**: NOT runnable
   in the build sandbox (Chromium fails to launch: missing `libglib2.0.so.0` and other system
-  libraries, no root). Executed in the CI `e2e` job; outcome: **E2E**
+  libraries, no root). Executed in the CI `e2e` job; outcome: **Passed** (6 of 6 Playwright
+  tests in run `50229869449`, run 87)
 - `npm run screenshots` — **Result**: run on the CI runner; 26 PNGs committed (see above)
 - Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — no Docker in the
   build environment
 - Relayed call through real coturn — **Result**: **NOT RUN** — no TURN server; needs a machine
   with Docker or a TURN server
-- GitHub Actions CI — **Result**: **CI**
+- GitHub Actions CI — **Result**: **Green** (run `50229869449`, run 87 on commit `b1166b7`:
+  conclusion `success`; both the `check` job — format, lint, typecheck, 214 tests, build — and
+  the `e2e` job — 6 Playwright tests — passed)
 
 ## Phase 2 summary (still valid)
 
@@ -165,7 +169,7 @@ All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 
   sweep and per-user limits live in one API process; a multi-replica deployment would need
   shared timers/limits.
 - **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; **E2E**
+  runs in the CI `e2e` job; **passed** there (run `50229869449`, 6 of 6 tests).
 - **Device unplug** is handled from the track `ended` event and tested with a fake track in
   the engine tests; a physical unplug was not exercised.
 - **Docker/Compose, bundled TURN service, TLS TURN and Caddy** have not been executed here;
