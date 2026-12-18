@@ -1,0 +1,307 @@
+         |                                                                       ^
+      64 |   await expect(page.getByTestId('match-start')).toBeEnabled({ timeout: 15_000 });
+      65 | }
+      66 |
+        at openMatchPage (/home/runner/work/kismet/kismet/e2e/match-flow.spec.ts:63:71)
+        at /home/runner/work/kismet/kismet/e2e/match-flow.spec.ts:76:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/match-flow-two-browser-con-8e628-ing-and-land-in-a-live-call/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/match-flow-two-browser-con-8e628-ing-and-land-in-a-live-call/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/match-flow-two-browser-con-8e628-ing-and-land-in-a-live-call/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/match-flow-two-browser-con-8e628-ing-and-land-in-a-live-call/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/match-flow-two-browser-con-8e628-ing-and-land-in-a-live-call/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/match-flow.spec.ts:67:1 › two browser contexts press Start matching and land in a live call 
+  6 passed (53.8s)
+SYNCHRONOUS TERMINATION NOTICE: When explicitly exiting the process via process.exit or via a parent process, asynchronous tasks in your exitHooks will not run. Either remove these tasks, use gracefulExit() instead of process.exit(), or ensure your parent process sends a SIGINT to the process running this code.
+exit=1
+=== ERROR CONTEXT ===
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: match-flow.spec.ts >> two browser contexts press Start matching and land in a live call
+- Location: e2e/match-flow.spec.ts:67:1
+
+# Error details
+
+```
+Error: expect(locator).toBeVisible() failed
+
+Locator: getByRole('heading', { name: 'Start matching' })
+Expected: visible
+Timeout: 15000ms
+Error: element(s) not found
+
+Call log:
+  - Expect "toBeVisible" getByRole('heading', { name: 'Start matching' }) with timeout 15000ms
+  - waiting for getByRole('heading', { name: 'Start matching' })
+
+```
+
+```yaml
+- banner:
+  - link "Kismet home":
+    - /url: /
+    - text: kismet
+  - navigation "Primary":
+    - list:
+      - listitem:
+        - link "Home":
+          - /url: /
+      - listitem:
+        - link "Match":
+          - /url: /match
+      - listitem:
+        - link "My profile":
+          - /url: /u/mira
+      - listitem:
+        - link "Settings":
+          - /url: /settings
+      - listitem:
+        - link "Style guide":
+          - /url: /styleguide
+  - link "Open my profile":
+    - /url: /u/mira
+    - img "Mira Lane": ML
+  - button "Log out"
+- main:
+  - text: Finish your profile
+  - heading "Make it easy to find you" [level=1]
+  - paragraph: Add a few details so people know who they are talking to. Your email address is never shown on your profile. Onboarding is complete once you have a display name, one interest and one language.
+  - heading "Photo, name and bio" [level=2]
+  - paragraph: A clear photo and a short bio help people feel comfortable saying hello.
+  - img "Mira Lane": ML
+  - text: Upload photo
+  - button "Upload photo"
+  - paragraph: JPEG, PNG, WebP, GIF or AVIF. Up to 2 MB. We re-encode photos to a square WebP.
+  - text: Display name
+  - textbox "Display name" [required]: Mira Lane
+  - paragraph: 2–40 characters. Shown on your profile.
+  - text: Bio
+  - textbox "Bio": Film club regular. Always looking for a new record shop.
+  - paragraph: 56/280 characters. Optional but recommended.
+  - heading "Interests" [level=2]
+  - paragraph: Pick the things you would happily talk about. Choose at least one (up to 12).
+  - group "Interests":
+    - button "Art"
+    - button "Books"
+    - button "Comedy"
+    - button "Cooking" [pressed]
+    - button "Fashion"
+    - button "Film" [pressed]
+    - button "Fitness"
+    - button "Gaming"
+    - button "Languages"
+    - button "Music" [pressed]
+    - button "Nature"
+    - button "Photography"
+    - button "Science"
+    - button "Sports"
+    - button "Technology"
+    - button "Travel"
+  - paragraph: 3 of 12 selected
+  - heading "Languages" [level=2]
+  - paragraph: Choose the languages you can hold a conversation in (up to 8).
+  - group "Languages":
+    - button "English en" [pressed]
+    - button "Português pt"
+    - button "Español es" [pressed]
+    - button "Français fr"
+    - button "Deutsch de"
+    - button "Italiano it"
+    - button "Nederlands nl"
+    - button "日本語 ja"
+    - button "한국어 ko"
+    - button "中文 zh"
+  - paragraph: 2 of 8 selected
+  - heading "Privacy" [level=2]
+  - paragraph: You can change any of these later in Settings → Privacy.
+  - text: Who can see your profile?
+  - combobox "Who can see your profile?":
+    - option "Public"
+    - option "Members only" [selected]
+    - option "Friends only"
+    - option "Private"
+  - paragraph: Only signed-in Kismet members can see your profile. This is the default.
+  - text: Who can message you?
+  - combobox "Who can message you?":
+    - option "Everyone" [selected]
+    - option "Friends only"
+    - option "Nobody"
+  - text: Who can send you friend requests?
+  - combobox "Who can send you friend requests?":
+    - option "Everyone" [selected]
+    - option "Friends of friends only"
+    - option "Nobody"
+  - checkbox "Let other members find me in discovery Turn this off to stay out of member search and suggestions." [checked]
+  - text: Let other members find me in discovery Turn this off to stay out of member search and suggestions.
+  - checkbox "Include me in matching Applies to random and interest matching when video launches." [checked]
+  - text: Include me in matching Applies to random and interest matching when video launches.
+  - checkbox "Show my online status on my profile When off, your profile never shows whether you are online." [checked]
+  - text: Show my online status on my profile When off, your profile never shows whether you are online.
+  - link "Skip for now — view my profile":
+    - /url: /u/mira
+  - button "Finish setup"
+- contentinfo:
+  - text: kismet
+  - paragraph: Meet someone new. Stay for the people.
+  - paragraph:
+    - text: "Phase 2 build: accounts, profiles and privacy settings are live. Video and rooms arrive in later phases. See"
+    - code: PROJECT_STATUS.md
+    - text: for the exact state.
+  - text: API ok · v0.0.0 · test
+  - navigation "Footer":
+    - link "Home":
+      - /url: /
+    - link "Style guide":
+      - /url: /styleguide
+  - paragraph: © 2026 Kismet. Built for real conversation.
+```
+
+# Test source
+
+```ts
+  1   | import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+  2   | 
+  3   | /**
+  4   |  * Two-browser matchmaking test against the local stack: both members press
+  5   |  * "Start matching", the queue pairs them and the existing 1:1 call UI opens
+  6   |  * automatically. Chromium uses fake camera and microphone devices.
+  7   |  */
+  8   | const MEDIA_ARGS = [
+  9   |   '--use-fake-device-for-media-stream',
+  10  |   '--use-fake-ui-for-media-stream',
+  11  |   '--autoplay-policy=no-user-gesture-required',
+  12  | ];
+  13  | 
+  14  | test.use({ launchOptions: { args: MEDIA_ARGS } });
+  15  | 
+  16  | const DEMO_PASSWORD = 'kismet-demo-password';
+  17  | 
+  18  | function phaseLocator(page: Page) {
+  19  |   return page.locator('[data-testid="call-phase"]');
+  20  | }
+  21  | 
+  22  | async function logIn(page: Page, email: string): Promise<void> {
+  23  |   await page.goto('/login');
+  24  |   await page.locator('#login-email').fill(email);
+  25  |   await page.locator('#login-password').fill(DEMO_PASSWORD);
+  26  |   await page.getByRole('button', { name: 'Log in' }).click();
+  27  |   await page.waitForURL(/\/(onboarding)?$/);
+  28  |   if (new URL(page.url()).pathname === '/onboarding') {
+  29  |     await page.getByRole('button', { name: 'Finish setup' }).click();
+  30  |     await page.waitForURL(/\/u\//);
+  31  |     await page.goto('/');
+  32  |   }
+  33  |   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  34  |   await page.waitForSelector('html[data-signaling="connected"]', { state: 'attached' });
+  35  | }
+  36  | 
+  37  | async function openContext(browser: Browser): Promise<BrowserContext> {
+  38  |   return browser.newContext({
+  39  |     baseURL: 'http://localhost:3000',
+  40  |     permissions: ['camera', 'microphone'],
+  41  |   });
+  42  | }
+  43  | 
+  44  | async function waitForConnected(page: Page): Promise<void> {
+  45  |   await expect(phaseLocator(page)).toHaveAttribute('data-phase', 'connected', { timeout: 30_000 });
+  46  | }
+  47  | 
+  48  | async function expectVideoHasFrames(page: Page): Promise<void> {
+  49  |   await expect
+  50  |     .poll(
+  51  |       () =>
+  52  |         page.locator('[data-testid="call-remote"] video').evaluate((element) => {
+  53  |           const video = element as HTMLVideoElement;
+  54  |           return video.videoWidth > 0 && video.readyState >= 2 && !video.paused;
+  55  |         }),
+  56  |       { timeout: 30_000 },
+  57  |     )
+  58  |     .toBe(true);
+  59  | }
+  60  | 
+  61  | async function openMatchPage(page: Page): Promise<void> {
+  62  |   await page.goto('/match');
+> 63  |   await expect(page.getByRole('heading', { name: 'Start matching' })).toBeVisible();
+      |                                                                       ^ Error: expect(locator).toBeVisible() failed
+  64  |   await expect(page.getByTestId('match-start')).toBeEnabled({ timeout: 15_000 });
+  65  | }
+  66  | 
+  67  | test('two browser contexts press Start matching and land in a live call', async ({ browser }) => {
+  68  |   const miraContext = await openContext(browser);
+  69  |   const noahContext = await openContext(browser);
+  70  |   const mira = await miraContext.newPage();
+  71  |   const noah = await noahContext.newPage();
+  72  |   try {
+  73  |     await logIn(mira, 'mira@kismet.local');
+  74  |     await logIn(noah, 'noah@kismet.local');
+  75  | 
+  76  |     await openMatchPage(mira);
+  77  |     await openMatchPage(noah);
+  78  | 
+  79  |     // Home has a clear entry point to the match page.
+  80  |     await mira.goto('/');
+  81  |     await expect(mira.getByTestId('home-start-matching')).toBeVisible();
+  82  |     await mira.getByTestId('home-start-matching').click();
+  83  |     await expect(mira).toHaveURL(/\/match$/);
+  84  |     await expect(mira.getByTestId('match-start')).toBeEnabled({ timeout: 15_000 });
+  85  | 
+  86  |     // First member joins the queue and sees live queue state.
+  87  |     await mira.getByTestId('match-start').click();
+  88  |     await expect(mira.getByTestId('match-phase')).toHaveAttribute('data-phase', 'queued');
+  89  |     await expect(mira.getByTestId('match-position')).toBeVisible();
+  90  | 
+  91  |     // Second member presses Start matching; both get matched.
+  92  |     const miraRinging = expect(phaseLocator(mira)).toHaveAttribute('data-phase', 'ringing', {
+  93  |       timeout: 20_000,
+  94  |     });
+  95  |     await noah.getByTestId('match-start').click();
+  96  |     await expect(phaseLocator(noah)).toHaveAttribute('data-phase', 'incoming', {
+  97  |       timeout: 20_000,
+  98  |     });
+  99  |     await miraRinging;
+  100 | 
+  101 |     const callId = await phaseLocator(mira).getAttribute('data-call-id');
+  102 |     expect(callId).toBeTruthy();
+  103 |     expect(await phaseLocator(noah).getAttribute('data-call-id')).toBe(callId);
+  104 |     await expect(noah.getByText('Incoming video call')).toBeVisible();
+  105 | 
+  106 |     // Accepting hands the pair into the existing call UI and a real connection.
+  107 |     await noah.getByRole('button', { name: 'Accept call' }).click();
+  108 |     await waitForConnected(mira);
+  109 |     await waitForConnected(noah);
+  110 |     await expectVideoHasFrames(mira);
+  111 |     await expectVideoHasFrames(noah);
+  112 | 
+  113 |     // Hang up ends the call for both sides.
+  114 |     await mira.getByRole('button', { name: 'Hang up' }).click();
+  115 |     await expect(phaseLocator(noah)).toHaveAttribute('data-phase', 'ended');
+  116 |     await expect(noah.getByText('The other person left the call.')).toBeVisible();
+  117 |     await noah.getByRole('button', { name: 'Close' }).click();
+  118 |     await expect(phaseLocator(noah)).toHaveCount(0);
+  119 |   } finally {
+  120 |     await miraContext.close();
+  121 |     await noahContext.close();
+  122 |   }
+  123 | });
+  124 | 
+```
