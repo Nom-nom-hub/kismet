@@ -26,7 +26,7 @@ Nothing below is marked tested unless the test was run in the Phase 2 verificati
 - Browser E2E test (`e2e/auth-flow.spec.ts`) — **State**: **Implemented; NOT executed in this sandbox**; **Notes**: Full stack boots (`e2e/stack.ts`), but the sandbox Chromium is missing system libraries (`libglib-2.0.so.0`) and there is no root to install them. The same flow was executed in the hosted cloud browser against the running stack and passed (see below)
 - Local self-contained stack (`npm run stack:local`) — **State**: **Implemented + Tested**; **Notes**: Embedded PostgreSQL 19 (migrated + seeded) + API :4000 (console email) + web :3000; used for browser verification
 - Migrations — **State**: **Implemented + Tested**; **Notes**: `0000_initial_schema` + `0001_identity_consent` applied to real embedded PostgreSQL in tests
-- CI workflow — **State**: **Implemented; run observed on GitHub**; **Notes**: Uses `npm ci` with the committed `package-lock.json`, then format:check, lint, typecheck, test and build; run conclusion recorded in the verification snapshot below
+- CI workflow — **State**: **Implemented + Verified (green run on GitHub)**; **Notes**: Uses `npm ci` with the committed `package-lock.json`, then format:check, lint, typecheck, test and build; run 50217845509 on `main` completed with conclusion `success`
 - Docker Compose stack + Dockerfiles + Caddy — **State**: **Implemented, NOT run**; **Notes**: Still no Docker/container runtime in the build environment; `docker-compose.yml` is parsed and linted with a YAML tool only; `docker compose config` was not run
 
 ## Verification snapshot (2026-12-18)
@@ -40,9 +40,9 @@ Nothing below is marked tested unless the test was run in the Phase 2 verificati
 - Hosted-browser flow (`preview_playwright` on the running stack) — **Result**: passed: register → dev verification link shown honestly → verify email → login → onboarding (bio, Film, English) → public profile → edit bio → save → updated bio on profile → logout → protected route redirects to login → second login lands on Home → Sessions shows "This device" → Privacy/Account/Data pages load → logout → wrong password shows the generic error
 - Committed Playwright E2E (`npm run test:e2e`) — **Result**: **NOT RUN here**: stack started, browser launch failed (`libglib-2.0.so.0` missing, no root). Run it where Playwright browser dependencies are installed.
 - Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — Docker unavailable; `docker-compose.yml` parsed/linted with a YAML parser only
-- GitHub Actions CI — **Result**: Run `ci.yml` on the pushed `main` commit (details recorded after the run completes; see the hand-off report for the run URL and conclusion)
+- GitHub Actions CI — **Result**: **Green**: run [50217845509](https://github.com/Nom-nom-hub/kismet/actions/runs/50217845509) on commit `6f930481c41ab22bfb25acfc3ac7fc39c3f70676` completed with conclusion `success` (npm ci, format:check, lint, typecheck, test, build all passed). The later docs-only commit that records this line is checked by the same workflow
 
-Exact final numbers and the CI run conclusion are in the hand-off report and in
+The same numbers and the CI run are in the hand-off report and in
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Phase 2 detail
