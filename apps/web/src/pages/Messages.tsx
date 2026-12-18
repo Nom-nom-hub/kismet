@@ -98,13 +98,15 @@ export function Messages() {
     () => conversations.find((item) => item.id === selectedId) ?? null,
     [conversations, selectedId],
   );
-  const lastSelectedRef = useRef<(typeof conversations)[number] | null>(null);
+  const [lastSelected, setLastSelected] = useState<(typeof conversations)[number] | null>(null);
   useEffect(() => {
-    if (selectedFromList) lastSelectedRef.current = selectedFromList;
+    if (!selectedFromList) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setLastSelected(selectedFromList);
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, [selectedFromList]);
   const selected =
-    selectedFromList ??
-    (selectedId && lastSelectedRef.current?.id === selectedId ? lastSelectedRef.current : null);
+    selectedFromList ?? (selectedId && lastSelected?.id === selectedId ? lastSelected : null);
 
   const threadQuery = useQuery({
     queryKey: ['messages', selectedId],
