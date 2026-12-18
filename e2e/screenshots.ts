@@ -22,6 +22,7 @@ const NEW_PASSWORD = 'quiet-harbor-lantern-42';
 
 async function newContext(browser: Browser, viewport: { width: number; height: number }) {
   return browser.newContext({
+    baseURL: 'http://localhost:3000',
     viewport,
     deviceScaleFactor: 1,
     locale: 'en-GB',

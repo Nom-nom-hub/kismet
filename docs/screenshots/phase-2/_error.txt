@@ -1,9 +1,0 @@
-
-> kismet@0.1.0 screenshots
-> tsx e2e/screenshots.ts
-
-[screenshots] Failed: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL
-Call log:
-  - navigating to "/register", waiting until "load"
-
-SYNCHRONOUS TERMINATION NOTICE: When explicitly exiting the process via process.exit or via a parent process, asynchronous tasks in your exitHooks will not run. Either remove these tasks, use gracefulExit() instead of process.exit(), or ensure your parent process sends a SIGINT to the process running this code.
