@@ -1,0 +1,32 @@
+name: phase4-diag2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: E2E
+        run: |
+          set +e
+          npx playwright install --with-deps chromium > /tmp/pw.log 2>&1
+          npm run test:e2e > /tmp/e2e.log 2>&1
+          echo "exit=$?" >> /tmp/e2e.log
+          tail -160 /tmp/e2e.log > .ci-e2e-tail.txt
+      - name: Commit diagnostics
+        run: |
+          git config user.name freebuff-bot
+          git config user.email freebuff-bot@users.noreply.github.com
+          git add .ci-e2e-tail.txt
+          git commit -m "chore: e2e diagnostics"
+          git push origin HEAD:main
