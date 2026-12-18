@@ -57,13 +57,14 @@ describe('migrations', () => {
       "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
     );
     const tables = result.rows.map((row) => row.table_name);
-    expect(tables).toHaveLength(33);
+    expect(tables).toHaveLength(34);
     expect(tables).toEqual(
       expect.arrayContaining([
         'users',
         'profiles',
         'devices',
         'sessions',
+        'calls',
         'interests',
         'user_interests',
         'matches',
