@@ -87,7 +87,7 @@ The exact final numbers and results are in the hand-off report and in [CHANGELOG
 
 - 33 tables / 28 enums / 114 constraints. See [DATABASE.md](DATABASE.md) for the full list.
 - Real PostgreSQL 19 integration tests cover migrations, seed idempotency, unique/FK/check
-  constraints, canonical friendship uniqueness, direct-room... constraints, canonical friendship uniqueness, direct-key invariant, message length, cascade
+  constraints, canonical friendship uniqueness, direct-key invariant, message length, cascade
   deletes + `SET NULL` message senders, health check success/failure.
 - **Retention jobs** (expired tokens, sessions, notifications, audit retention) are planned
   (Phase 10 ops job); no triggers enforce audit append-only in the DB yet.
@@ -134,3 +134,6 @@ database schema, package boundaries and UI primitives are ready for it.
 - `og:image` social card is not generated.
 - Compose stack and Caddy/coturn/LiveKit configs have not been executed in a Docker environment.
 - `npm audit` not run as part of the checks; dependency review is planned before production.
+- `package-lock.json` exists in the local commit but is not yet in the GitHub repository (the
+  upload tool could not carry the 322 KB file). CI and the Dockerfiles therefore use
+  `npm install --no-audit --no-fund` instead of `npm ci` until the lockfile is added.

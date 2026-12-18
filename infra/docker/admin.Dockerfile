@@ -2,10 +2,10 @@
 # Kismet admin console: separate bundle, served under /admin/ by Caddy.
 FROM node:24-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json tsconfig.base.json ./
+COPY package.json tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN npm ci --no-audit --no-fund
+RUN npm install --no-audit --no-fund
 ARG VITE_API_URL=""
 ARG VITE_WS_URL="/socket.io"
 ARG VITE_APP_VERSION="0.1.0"

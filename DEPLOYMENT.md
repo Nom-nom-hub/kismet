@@ -91,7 +91,7 @@ any age-assurance key) must come from a secret store in production.
 ## 3. Production build artefacts
 
 ```bash
-npm ci
+npm install --no-audit --no-fund
 npm run build
 # apps/api/dist/server.js (+ migrate-cli.js, chunks)  → run with: node apps/api/dist/server.js
 # apps/web/dist/                                      → static files
