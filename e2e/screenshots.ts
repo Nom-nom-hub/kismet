@@ -1,0 +1,171 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { ROOT, startStack, stopStack } from './stack.js';
+
+/**
+ * Captures the Phase 2 screens from the running local stack (embedded PostgreSQL,
+ * API on :4000, web on :3000) at phone (390 x 844) and laptop (1440 x 900) sizes.
+ * Screenshots are saved as PNG under docs/screenshots/phase-2/.
+ *
+ * Run with `npm run screenshots` (needs a Chromium that Playwright can launch).
+ */
+const VIEWPORTS = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'laptop', width: 1440, height: 900 },
+] as const;
+
+const OUT_DIR = join(ROOT, 'docs/screenshots/phase-2');
+const DEMO_EMAIL = 'mira@kismet.local';
+const DEMO_PASSWORD = 'kismet-demo-password';
+const NEW_PASSWORD = 'quiet-harbor-lantern-42';
+
+async function newContext(browser: Browser, viewport: { width: number; height: number }) {
+  return browser.newContext({
+    viewport,
+    deviceScaleFactor: 1,
+    locale: 'en-GB',
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+}
+
+async function shot(page: Page, viewportName: string, name: string): Promise<void> {
+  await page.waitForLoadState('networkidle').catch(() => undefined);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(OUT_DIR, `${name}-${viewportName}.png`), fullPage: true });
+  console.info(`[screenshots] ${name}-${viewportName}.png`);
+}
+
+async function login(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/login');
+  await page.locator('#login-email').fill(email);
+  await page.locator('#login-password').fill(password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+}
+
+async function captureGuestScreens(context: BrowserContext, viewportName: string) {
+  const suffix = Date.now().toString(36).slice(-6);
+  const email = `elena.marsh.${suffix}@example.test`;
+  const password = NEW_PASSWORD;
+
+  // Register + verify email (a real account is created; the dev inbox shows the link).
+  const registerPage = await context.newPage();
+  await registerPage.goto('/register');
+  await registerPage.locator('#register-email').fill(email);
+  await registerPage.locator('#register-username').fill(`elena_marsh_${suffix}`);
+  await registerPage.locator('#register-display-name').fill('Elena Marsh');
+  await registerPage.locator('#register-dob').fill('1993-06-14');
+  await registerPage.locator('#register-password').fill(password);
+  await registerPage.locator('#register-confirm').fill(password);
+  await registerPage.getByLabel(/I accept the Terms of Service/).check();
+  await registerPage.getByLabel(/I confirm that I am 18 or older/).check();
+  await shot(registerPage, viewportName, 'register');
+  await registerPage.getByRole('button', { name: 'Create account' }).click();
+  await registerPage.getByRole('heading', { name: 'Check your inbox' }).waitFor();
+  await registerPage.getByText('Local development mode: no email was sent.').waitFor();
+  await shot(registerPage, viewportName, 'verify-email');
+  const verifyHref = await registerPage
+    .getByRole('link', { name: /Open verification link/ })
+    .getAttribute('href');
+  await registerPage.close();
+
+  // Login form, filled with the demo account.
+  const loginPage = await context.newPage();
+  await loginPage.goto('/login');
+  await loginPage.locator('#login-email').fill(DEMO_EMAIL);
+  await loginPage.locator('#login-password').fill(DEMO_PASSWORD);
+  await shot(loginPage, viewportName, 'login');
+  await loginPage.close();
+
+  // Forgot password -> dev reset link -> reset password form.
+  const forgotPage = await context.newPage();
+  await forgotPage.goto('/forgot-password');
+  await forgotPage.locator('#forgot-email').fill(DEMO_EMAIL);
+  await shot(forgotPage, viewportName, 'forgot-password');
+  await forgotPage.getByRole('button', { name: /Send reset link/ }).click();
+  const resetLink = forgotPage.getByRole('link', { name: /Open reset link/ });
+  await resetLink.waitFor();
+  const resetHref = await resetLink.getAttribute('href');
+  if (resetHref) {
+    await forgotPage.goto(resetHref);
+    await forgotPage.locator('#reset-password').fill(NEW_PASSWORD);
+    await forgotPage.locator('#reset-confirm').fill(NEW_PASSWORD);
+    await shot(forgotPage, viewportName, 'reset-password');
+  }
+  await forgotPage.close();
+
+  // First sign-in for the new account: onboarding.
+  const onboardingPage = await context.newPage();
+  if (verifyHref) await onboardingPage.goto(verifyHref);
+  await onboardingPage.getByRole('heading', { name: 'Email verified' }).waitFor();
+  await login(onboardingPage, email, password);
+  await onboardingPage.waitForURL(/\/onboarding$/);
+  await onboardingPage.getByText('Finish your profile').waitFor();
+  await onboardingPage
+    .locator('#onboarding-bio')
+    .fill('Documentary editor in Lisbon. I look for people to trade film recommendations with.');
+  const interests = onboardingPage.getByRole('group', { name: 'Interests' });
+  for (const interest of ['Film', 'Music', 'Cooking']) {
+    await interests.getByRole('button', { name: interest, exact: true }).click();
+  }
+  const languages = onboardingPage.getByRole('group', { name: 'Languages' });
+  for (const language of ['English', 'Portuguese']) {
+    await languages.getByRole('button', { name: new RegExp(`^${language}`) }).click();
+  }
+  await shot(onboardingPage, viewportName, 'onboarding');
+  await onboardingPage.close();
+}
+
+async function captureMemberScreens(context: BrowserContext, viewportName: string) {
+  const page = await context.newPage();
+  await login(page, DEMO_EMAIL, DEMO_PASSWORD);
+  await page.waitForURL(/\/$/);
+  await page.getByRole('heading', { name: /Welcome, Mira/ }).waitFor();
+  await shot(page, viewportName, 'home');
+
+  await page.goto('/u/mira');
+  await page.getByRole('heading', { name: 'Mira Lane' }).waitFor();
+  await shot(page, viewportName, 'public-profile');
+
+  const settings: Array<{ path: string; name: string; readyText: string }> = [
+    { path: '/settings/account', name: 'settings-account', readyText: 'Account' },
+    { path: '/settings/profile', name: 'settings-profile', readyText: 'About you' },
+    { path: '/settings/privacy', name: 'settings-privacy', readyText: 'Privacy' },
+    { path: '/settings/sessions', name: 'settings-sessions', readyText: 'Active sessions' },
+    { path: '/settings/data', name: 'settings-data', readyText: 'Export' },
+  ];
+  for (const item of settings) {
+    await page.goto(item.path);
+    await page.getByText(item.readyText).first().waitFor();
+    await shot(page, viewportName, item.name);
+  }
+  await page.close();
+}
+
+async function main(): Promise<void> {
+  mkdirSync(OUT_DIR, { recursive: true });
+  const stack = await startStack();
+  let browser: Browser | undefined;
+  try {
+    browser = await chromium.launch();
+    for (const viewport of VIEWPORTS) {
+      const guestContext = await newContext(browser, viewport);
+      await captureGuestScreens(guestContext, viewport.name);
+      await guestContext.close();
+
+      const memberContext = await newContext(browser, viewport);
+      await captureMemberScreens(memberContext, viewport.name);
+      await memberContext.close();
+    }
+  } finally {
+    if (browser) await browser.close();
+    await stopStack(stack);
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error('[screenshots] Failed:', error instanceof Error ? error.message : error);
+  process.exit(1);
+});
