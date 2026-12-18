@@ -27,6 +27,14 @@ export const LIMITS = {
   communityDescriptionMax: 500,
   blockReasonMax: 280,
   searchQueryMax: 80,
+  avatarMaxBytes: 2 * 1024 * 1024,
+  avatarMinDimension: 64,
+  avatarMaxDimension: 4096,
+  avatarOutputSize: 512,
+  socialLinkLabelMax: 30,
+  socialLinkUrlMax: 200,
+  cityMax: 80,
+  timezoneMax: 64,
 } as const;
 
 export const PAGINATION = {
