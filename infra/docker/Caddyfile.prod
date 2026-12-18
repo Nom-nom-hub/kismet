@@ -1,0 +1,66 @@
+# Production edge reverse proxy with automatic HTTPS.
+# Required env: KISMET_DOMAIN (for example kismet.example) and KISMET_ADMIN_DOMAIN if the
+# admin console uses a separate host; both must resolve to this host.
+# Caddy stores certificates in /data (persistent volume caddy_data).
+{$KISMET_DOMAIN} {
+	encode zstd gzip
+
+	@socketio path /socket.io/*
+	handle @socketio {
+		reverse_proxy api:4000 {
+			transport http {
+				read_timeout 0
+			}
+		}
+	}
+
+	@api path /api/* /healthz /readyz
+	handle @api {
+		reverse_proxy api:4000
+	}
+
+	@admin path /admin /admin/*
+	handle @admin {
+		reverse_proxy admin:3001
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-site"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=(), usb=(), browsing-topics=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self' blob:"
+	}
+}
+
+# Optional separate admin hostname. Uncomment and set KISMET_ADMIN_DOMAIN to use it;
+# otherwise the admin console stays under /admin on the main domain (restrict at the edge
+# or via an identity-aware proxy if required).
+# {$KISMET_ADMIN_DOMAIN} {
+# 	encode zstd gzip
+# 	@api path /api/* /healthz /readyz
+# 	handle @api {
+# 		reverse_proxy api:4000
+# 	}
+# 	handle {
+# 		reverse_proxy admin:3001
+# 	}
+# 	header {
+# 		-Server
+# 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+# 		X-Content-Type-Options "nosniff"
+# 		Referrer-Policy "no-referrer"
+# 		X-Frame-Options "DENY"
+# 		X-Robots-Tag "noindex, nofollow"
+# 		Cross-Origin-Opener-Policy "same-origin"
+# 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+# 	}
+# }

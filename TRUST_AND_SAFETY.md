@@ -1,7 +1,7 @@
 # Kismet Trust & Safety
 
-Status: policy + implemented workflow (Phase 7). Reporting, moderation cases, appeals,
-restrictions and audit logs are implemented; the moderator UI arrives in Phase 8 and a real
+Status: policy + implemented workflow (Phases 7–10). Reporting, moderation cases, appeals,
+restrictions, audit logs, the admin console RBAC UI and abuse rate limits are implemented; a real
 age-assurance provider still requires external configuration.
 
 ## 1. Launch policy: adults only
@@ -35,16 +35,16 @@ age-assurance provider still requires external configuration.
 
 ## 3. Safety controls in the product
 
-| Control                               | Target phase           | Notes                                                                                                                                                  |
-| ------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Instant skip/end, next match          | 3–4                    | One click, no confirmation friction                                                                                                                    |
-| Block                                 | 5 (enforced 4–6)       | Enforced across matchmaking, messaging, rooms, discovery; stored in `blocks`                                                                           |
-| Report                                | 7 (schema ready in P1) | Categories: harassment, impersonation, spam, suspicious behavior, sexual content, hate speech, violence/threats, other; "other" requires a description |
-| Mute / leave room                     | 6                      | Room-level controls                                                                                                                                    |
-| Account restrictions                  | 7                      | warning, feature_restriction (scoped), suspension, ban; with start/expiry/lift and audit                                                               |
-| Rate limits & abuse controls          | ongoing                | Phase 1 global rate limit; per-action limits added with each feature                                                                                   |
-| Email verification / session controls | 2                      | Reduce spam and takeover                                                                                                                               |
-| Safety centre                         | 7                      | Privacy, blocked users, reports history, age assurance status                                                                                          |
+| Control                               | Target phase           | Notes                                                                                                                                                                                |
+| ------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Instant skip/end, next match          | 3–4                    | One click, no confirmation friction                                                                                                                                                  |
+| Block                                 | 5 (enforced 4–6)       | Enforced across matchmaking, messaging, rooms, discovery; stored in `blocks`                                                                                                         |
+| Report                                | 7 (schema ready in P1) | Categories: harassment, impersonation, spam, suspicious behavior, sexual content, hate speech, violence/threats, other; "other" requires a description                               |
+| Mute / leave room                     | 6                      | Room-level controls                                                                                                                                                                  |
+| Account restrictions                  | 7                      | warning, feature_restriction (scoped), suspension, ban; with start/expiry/lift and audit                                                                                             |
+| Rate limits & abuse controls          | ongoing                | Global + auth limits (Redis store when configured), per-account login backoff (5 attempts, exponential lock to 15 min), per-socket/action limits. No CAPTCHA/WAF built in (external) |
+| Email verification / session controls | 2                      | Reduce spam and takeover                                                                                                                                                             |
+| Safety centre                         | 7                      | Privacy, blocked users, reports history, age assurance status                                                                                                                        |
 
 ## 4. Moderation workflow (Phase 7 design, schema present in Phase 1)
 
@@ -95,6 +95,20 @@ users can contact support and appeal any automated action.
 5. Post-incident review; update this document and controls.
 
 Contact: founder/CEO provides the safety contact address and response targets before launch.
+
+## 9. Phase 10 operations notes
+
+- Per-account login backoff (`login_attempts`, `LOGIN_MAX_ATTEMPTS`, exponential lock up to
+  `LOGIN_BACKOFF_MAX_SECONDS`) returns 429 with a retry hint and records an `auth.login_blocked`
+  audit event; successful login clears the row. Combined with Redis-backed rate limits this
+  reduces credential stuffing and brute-force attempts without locking accounts permanently.
+- Retention cleanup (`npm run db:cleanup`, Compose `cleanup` profile) removes expired sessions,
+  tokens, notifications, stale login rows and expired invitations; run it daily.
+- Metrics and optional 5xx error webhook are documented in [OPERATIONS.md](OPERATIONS.md); they
+  do not carry member content, emails or raw IPs.
+- Still external/not built: human moderation staffing and SLAs, age-assurance provider
+  (default honest `none`), CAPTCHA/WAF, legal review of this policy, and production execution
+  of the Docker/Caddy topology in the build sandbox.
 
 ## 8. Phase 7 implementation notes
 

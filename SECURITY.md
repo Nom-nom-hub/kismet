@@ -1,132 +1,171 @@
 # Kismet Security
 
-Status: **Phase 1 controls + Phase 2 identity and profiles.** This document lists what exists
-today, what is planned, and the known limitations. It will grow with every phase.
+Status: Phase 10 security review completed on 2026-12-18. This document lists what is
+implemented and tested, what is partial, and what is explicitly out of scope or needs external
+configuration. Not legal advice. Report a vulnerability privately to the maintainers; do not
+open a public issue with exploit details.
 
-Report a vulnerability privately to the founder (do not open a public issue). Include steps to
-reproduce and impact. We aim to acknowledge within 72 hours.
+## 1. Phase 10 review scope and fixes
 
-## 1. Controls implemented
+The review covered authentication and sessions, CSRF and origin checks, WebSocket auth and
+authorization, room/circle/event access, admin RBAC, validation, rate limits, security
+headers/CSP, secrets, logs, account deletion/export and IP exposure.
 
-### Phase 1 foundation
+| Finding                                                                                 | Severity | Fix in Phase 10                                                                                                                                                                                                                                                  | Test                                                                  |
+| --------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Login throttling was per-IP only; distributed guessing against one account was possible | High     | Per-account exponential backoff keyed by SHA-256 of lowercased email in `login_attempts` (default 5 attempts, 60 s base, 900 s cap); locks return 429 `RATE_LIMITED` with `retryAfterSeconds`; successful login clears the row; `auth.login_blocked` audit event | `production.test.ts` (lock, hash-only key, clear on success)          |
+| Rate limits were in-process memory; not shared across replicas                          | Medium   | `@fastify/rate-limit` now uses the Redis store when `REDIS_URL` is set; in-memory fallback locally                                                                                                                                                               | `app.test.ts`, API suite with Redis test config                       |
+| Fastify request logs could include query strings, IPs and headers                       | Medium   | `requestLogFields`/`responseLogFields` serializers emit only method, path without query, host, status; credential redaction remains active                                                                                                                       | `security.test.ts`                                                    |
+| Web apps had no CSP or full security headers                                            | Medium   | CSP (no inline scripts/objects/frames, same-origin connect), COOP/CORP, Permissions-Policy, nosniff, Referrer-Policy, frame deny in `web.Caddyfile`, `admin.Caddyfile`, `Caddyfile`, `Caddyfile.prod` (plus HSTS and auto TLS in prod)                           | Config review; header assertions in `app.test.ts` cover the API       |
+| No retention job for expired sessions/tokens/notifications/logins                       | Medium   | `cleanup` service/CLI + `npm run db:cleanup` deletes expired or long-revoked rows transactionally and idempotently                                                                                                                                               | `production.test.ts`                                                  |
+| No metrics or error-tracking hook                                                       | Low      | Prometheus `/metrics` (optional Bearer `METRICS_TOKEN`, timing-safe compare, internal-only in proxy) and optional 5xx webhook with no PII                                                                                                                        | `production.test.ts` (no member data; token 401/200; webhook payload) |
+| `login_attempts` index coverage                                                         | Low      | Indexes on `locked_until`, `updated_at`; all core lookup/cleanup indexes audited in the database test                                                                                                                                                            | `database.test.ts`                                                    |
 
-| Control                      | Where                                         | Notes                                                                                                                                                                          |
-| ---------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Argon2id password hashing    | `packages/auth/src/password.ts`               | OWASP baseline: m=19456 KiB, t=2, p=1, 32-byte output, random 16-byte salt; rehash detection                                                                                   |
-| Password policy              | `packages/auth/src/policy.ts`                 | 10–128 chars, common-password blocklist, rejects account identifiers                                                                                                           |
-| Opaque tokens                | `packages/auth/src/session.ts`, `tokens.ts`   | 256-bit random session token; 256-bit random verification/reset tokens; only SHA-256 hashes stored; constant-time comparison helper                                            |
-| Server config validation     | `packages/config/src/server.ts`               | Fail-fast; messages names variables only, never values; production requires `IP_HASH_SECRET`, forbids wildcard CORS, and requires `EMAIL_TRANSPORT=smtp`                       |
-| Security headers             | `apps/api/src/app.ts` + `@kismet/security`    | CSP `default-src 'none'`, `frame-ancestors 'none'`, nosniff, CORP/COOP, Referrer-Policy, Permissions-Policy (camera/mic self only), HSTS in production, `x-powered-by` removed |
-| CORS allowlist               | `@fastify/cors` + `isOriginAllowed`           | Exact-origin matching, credentials allowed only for listed origins                                                                                                             |
-| Rate limiting                | `@fastify/rate-limit`                         | Global limit (default 300 / minute) + per-route auth limits. **In-memory only until Phase 10**                                                                                 |
-| Body limit                   | Fastify `bodyLimit`                           | 256 KB JSON; Socket.IO `maxHttpBufferSize` 64 KB; avatar uploads ≤ 2 MB via multipart limits                                                                                   |
-| Input validation             | `@kismet/validation` + `parseOrThrow`         | Every untrusted input parsed with Zod; errors returned as field details without stack traces                                                                                   |
-| Error envelope / no leak     | `apps/api/src/errors.ts`                      | 5xx messages are replaced with a generic message; internal error logged with request id only                                                                                   |
-| Request ids                  | `apps/api/src/app.ts`                         | UUID generated per request; incoming `x-request-id` only accepted if `[A-Za-z0-9_-]{8,64}`                                                                                     |
-| Structured log redaction     | pino redact + `redactObject`                  | Cookies, authorization, tokens, passwords, emails, DOB redacted; request bodies are not logged                                                                                 |
-| IP privacy                   | `hashIp` (HMAC-SHA256, truncated)             | IPs stored/logged only as keyed hashes (session `ip_hash`, reset `requested_ip_hash`, audit `ip_hash`); raw IPs are not in the schema                                          |
-| UUID-validated channel names | `@kismet/realtime`                            | Prevents channel-name injection                                                                                                                                                |
-| TURN credential design       | `@kismet/webrtc`                              | Short-lived HMAC credentials (≤ 24 h hard cap, default 1 h), never static passwords in clients                                                                                 |
-| Secrets hygiene              | `.gitignore`, `.env.example`, `.dockerignore` | No real `.env` committed; env values are not echoed in config errors                                                                                                           |
+No exploitable authorization bypass was found in the reviewed routes; existing tests continue
+to cover them (see §3). Items that remain open are listed honestly in §6.
 
-### Phase 2 identity and profiles
+## 2. Implemented and tested controls
 
-| Control                               | Where                                                                                      | Notes                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Server-side sessions in PostgreSQL    | `apps/api/src/services/auth-service.ts`, `sessions` table                                  | Opaque 32-byte token in the `kismet_session` cookie; SHA-256 hash at rest; absolute expiry (`SESSION_TTL_DAYS`, default 30) and idle timeout (`SESSION_IDLE_TIMEOUT_MINUTES`, default 1440, revoked with reason `idle_timeout`); new token on every login (rotation); `lastSeenAt`/`lastActiveAt` touched at most once per minute                                                             |
-| Cookie flags                          | `apps/api/src/plugins/auth.ts`                                                             | `kismet_session`: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`, optional `COOKIE_DOMAIN`. `kismet_csrf`: readable double-submit token, same attributes except `HttpOnly`                                                                                                                                                                                                      |
-| Session listing and revocation        | `GET /me/sessions`, `DELETE /me/sessions/:id`, `POST /me/sessions/revoke-all`              | Only your own sessions; `deviceLabel` derived from User-Agent; password change revokes all other sessions; password reset and account deletion revoke all sessions; logout revokes the current one                                                                                                                                                                                            |
-| Account restrictions enforced on auth | `auth-service.ts` (`activeRestriction`, `resolveSession`, `login`)                         | Active `account_restrictions` of type `ban` or `suspension` (not lifted, not expired) or `users.status` `suspended`/`deactivated` block sign-in with `ACCOUNT_SUSPENDED`/`ACCOUNT_BANNED` and invalidate existing sessions on the next request (revoked with reason `account_ban`/`account_suspension`/`account_status`)                                                                      |
-| Strict Origin validation              | `apps/api/src/plugins/auth.ts` (`onRequest` hook)                                          | Every state-changing `/api/v1` request must carry an `Origin` header listed in `CORS_ORIGINS`; missing or other origins → `403 ORIGIN_NOT_ALLOWED`                                                                                                                                                                                                                                            |
-| CSRF double-submit                    | `requireCsrf` preHandler on authenticated mutations                                        | `x-csrf-token` header must equal the `kismet_csrf` cookie (constant-time compare); otherwise `403 CSRF_FAILED`. Combined with `SameSite=Lax` and the Origin check                                                                                                                                                                                                                             |
-| Auth rate limits                      | route config on register/verify/resend/login/forgot/reset                                  | `AUTH_RATE_LIMIT_MAX` (default 10) per `AUTH_RATE_LIMIT_WINDOW` (default 15 minutes) per client IP; shared `RATE_LIMITED` envelope                                                                                                                                                                                                                                                            |
-| Anti-enumeration                      | `register`, `login`, `forgot-password`, `resend-verification`                              | Login: one generic `401` for unknown email and wrong password; unknown email still runs a dummy Argon2id verify to equalise timing. Register with an existing email returns the same `201` shape, creates nothing, and emails the existing owner. Forgot-password/resend always return the same `202` shape                                                                                   |
-| Verified email required to sign in    | `login`                                                                                    | Unverified accounts get `403 EMAIL_NOT_VERIFIED`; verification links are single-use, 24 h, hashed at rest                                                                                                                                                                                                                                                                                     |
-| Password reset tokens                 | `forgot-password`, `reset-password`                                                        | Single-use, 60 min, hashed at rest, stored with `requested_ip_hash`; requesting a new link invalidates older unused ones; a successful reset revokes every session and marks the email verified if it was not                                                                                                                                                                                 |
-| Password change                       | `POST /auth/change-password`                                                               | Requires the current password; policy check; new password must differ; revokes other sessions                                                                                                                                                                                                                                                                                                 |
-| Consent and age-policy record         | `users.terms_accepted_at/terms_version`, `users.age_policy_accepted_at/age_policy_version` | Recorded at registration (`2026-01`); `age_assurance_status` stays `self_declared` — self-declared DOB is not proof of age; provider adapter is Phase 7 ([ADR-0007](docs/adr/0007-age-assurance-boundary.md))                                                                                                                                                                                 |
-| Public profile projection             | `profile-service.ts` (`getPublicProfile`)                                                  | Visibility (`public`/`members`/`friends`/`private`), blocks hide in both directions, non-visible returns `404`; response is a field allowlist that never includes email, DOB, preferences, role, status or IP data; `onlineStatus` only when enabled and viewer is signed in (or owner)                                                                                                       |
-| Avatar upload pipeline                | `apps/api/src/services/storage.ts`                                                         | Multipart field `avatar`; MIME must be `image/*`; ≤ 2 MB; readable image in JPEG/PNG/WebP/GIF/AVIF; 64–4096 px; sharp re-encodes to 512×512 WebP and strips metadata; random server filename; original bytes discarded; old file deleted on replace/remove/delete account                                                                                                                     |
-| Account deletion                      | `DELETE /me`                                                                               | Requires current password + `confirm: "DELETE"`; soft-delete with anonymised email/username, cleared password hash, anonymised profile, interests/languages/tokens removed, all sessions revoked, avatar file deleted; audit entry `account.deleted`                                                                                                                                          |
-| Data export                           | `GET /me/export`                                                                           | Own data only; JSON; no password hash or token hashes; `cache-control: no-store`                                                                                                                                                                                                                                                                                                              |
-| Audit trail for auth events           | `writeAudit` → `audit_logs`                                                                | `auth.register`, `auth.email_verified`, `auth.verification_resent`, `auth.login`, `auth.login_failed`, `auth.login_blocked`, `auth.logout`, `auth.password_changed`, `auth.password_reset_requested`, `auth.password_reset`, `auth.session_revoked`, `auth.sessions_revoked_all`, `profile.updated`, `profile.avatar_updated`, `profile.avatar_removed`, `privacy.updated`, `account.deleted` |
-| Socket.IO handshake authentication    | `apps/api/src/socket.ts`                                                                   | Handshake resolves the same `kismet_session` cookie against `sessions`; rejects missing/revoked/expired/idle/restricted sessions with `connect_error: unauthorized`; only `hello` and `presence:ping` exist (no product events)                                                                                                                                                               |
-| Email adapter without false claims    | `apps/api/src/services/email.ts`, `GET /dev/inbox`                                         | `console` transport (local default) logs the full message, keeps the last 50 in an in-memory dev inbox and returns `delivered: false`; the dev inbox route exists only outside production with the console transport; `smtp` transport (nodemailer) is required in production and logs failures without claiming delivery                                                                     |
+### Authentication, sessions and CSRF
 
-## 2. Planned controls by phase
+- Argon2id password hashing with policy checks, common-password rejection and adult-only
+  registration (date of birth + consent versions recorded). No plaintext passwords.
+- Opaque random session tokens stored only as SHA-256 hashes; HttpOnly, SameSite=Lax,
+  Secure-in-production cookies; session expiry, idle timeout, rotation on password change,
+  revocation on logout/account restriction/deletion.
+- CSRF double-submit cookie: state-changing requests require matching cookie and
+  `x-csrf-token` header; Origin must be allowlisted.
+- `login_attempts` per-account backoff (Phase 10) and rate limits on auth endpoints
+  (`AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`), global rate limit via Fastify (Redis
+  store when configured).
+- Email verification and password reset use single-use hashed, expiring tokens; responses do
+  not reveal whether an email exists.
 
-- **Phase 2 passkeys**: WebAuthn register/login endpoints and UI (`webauthn_credentials` table
-  exists; **Planned, not implemented, not faked**).
-- **Phase 3 (Realtime)**: per-event authorization, per-socket rate limits, payload validation
-  via `@kismet/realtime`, signaling abuse limits, no private data in signaling payloads, relay
-  policy option.
-- **Phase 4 (Matchmaking)**: per-user queue locks, atomic pairing in Redis, IP/participant
-  abuse limits, no private data in match events.
-- **Phase 5 (Social)**: messaging authorization on every read/write, block enforcement
-  everywhere, DM privacy policy checks, reaction/message rate limits, unread count integrity.
-- **Phase 6 (Rooms)**: room authorization on join/publish, SFU token minting scoped to one
-  room and identity, host/mod permission checks, invite-token hashing + expiry, room bans.
-- **Phase 7 (Safety)**: report/abuse rate limits, moderation RBAC, append-only audit logs in
-  the database, evidence access controls, age-assurance provider adapter, restrictions
-  enforced on every protected route.
-- **Phase 8 (Admin)**: separate admin sessions, strict RBAC (least privilege), every
-  privileged action authorized + audited, admin route isolation from member app.
-- **Phase 10 (Production)**: Redis-backed shared rate limiting and login lockout backoff,
-  dependency audit + SCA, secret manager, CSP for web apps with hashes/nonces if inline
-  scripts are ever added, penetration test / threat-model review, backup encryption,
-  least-privilege DB roles, retention jobs for expired sessions/tokens.
+### WebSocket auth and authorization
 
-## 3. Threat model (working list)
+- Socket.IO handshake reuses the session cookie: hashed token resolved against `sessions`,
+  rejected for missing/invalid/expired/idle/revoked sessions or inactive accounts.
+- Every signaling, messaging, room and matchmaking event re-validates the session and
+  authorizes the actor: call signaling only between the two participants with role checks
+  (caller offer/ICE, callee answer/ICE, correct hangup/cancel/reject roles); direct messages
+  only for conversation participants and not blocked; room chat/subscription requires live
+  membership; matchmaking rejects restricted/ineligible/blocked members.
+- Per-user socket event and send rate limits; Redis adapter and bus for cross-instance
+  delivery when `REDIS_URL` is set.
 
-| Threat                                                 | Impact | Current posture                                                                                   | Planned mitigation                                                         |
-| ------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Account takeover (credential stuffing, weak passwords) | High   | Argon2id + password policy + email verification + auth rate limits + generic errors               | Lockout backoff (Redis), 2FA/passkeys                                      |
-| Session theft (XSS, cookie theft)                      | High   | HttpOnly/SameSite/Secure cookie, hashed tokens at rest, rotation on login, revocation, CSP on API | Web CSP via proxy, passkeys                                                |
-| CSRF                                                   | Medium | Strict Origin check + double-submit token + SameSite=Lax                                          | Same controls on every new cookie-authenticated route                      |
-| Session fixation                                       | Medium | New session token on every login; logout/reset revoke                                             | —                                                                          |
-| Account enumeration                                    | Medium | Generic login/reset responses, dummy hash verify, same-shape register response                    | Timing review if the surface grows                                         |
-| Malicious WebSocket events                             | High   | Handshake authenticated from session cookie; only `hello`/`presence:ping` exist                   | Envelope + payload schemas, per-event authz/limits in Phase 3              |
-| Unauthorized room access                               | High   | No rooms yet                                                                                      | Server-side membership checks, scoped SFU tokens                           |
-| Matchmaking manipulation / duplicate matches           | Medium | No queue yet                                                                                      | Atomic Redis claim, one queue per user, rate limits                        |
-| Signaling abuse                                        | Medium | No signaling yet                                                                                  | Authenticated signaling, payload validation, size/rate limits              |
-| Peer IP exposure                                       | Medium | Policy + TURN config only                                                                         | TURN relay mode for privacy; STUN default documented; relay hides peer IPs |
-| Spam / impersonation / harassment                      | High   | Taxonomy only; blocks hide profiles                                                               | Block/report UI, rate limits, human moderation, audit                      |
-| Data leakage in logs/errors                            | Medium | Redaction + envelope + public-profile allowlist                                                   | Keep review in each PR; no PII in logs                                     |
-| Admin privilege escalation                             | High   | Admin app has no functions                                                                        | Separate auth, RBAC, audit, least privilege                                |
-| SQL injection                                          | High   | Drizzle parameterized queries only; no raw string SQL with input                                  | Keep parameterized queries; review raw SQL                                 |
-| XSS                                                    | High   | React escaping by default; no `dangerouslySetInnerHTML`; profile fields are plain text; API CSP   | Web CSP via proxy; sanitize any user HTML                                  |
-| Malicious avatar upload                                | Medium | MIME check + size cap + sharp decode/validate + re-encode to WebP + random filename               | Object storage with same pipeline when added                               |
-| Secret leakage                                         | High   | Only `.env.example`; config errors hide values                                                    | Secret manager in production; rotate leak immediately                      |
-| Age bypass                                             | High   | Adult-only policy at registration; consent/version recorded; no assurance yet                     | Age-assurance provider adapter + human escalation (Phase 7)                |
-| Abuse of exports/deletion                              | Medium | Auth + CSRF + password confirmation + audit; not separately rate limited                          | Rate limits when abuse is observed                                         |
+### Access control (rooms, circles, events, profiles, admin)
 
-## 4. Known limitations (read before any public exposure)
+- Room visibility (public/unlisted/private/invite-only), bans, join requests, invitations,
+  member/moderator/owner roles, kick/close checks enforced server-side and in realtime.
+- Circles enforce membership and role checks for posts, replies, join requests, invitations,
+  removal and closing; owner cannot be removed.
+- Events enforce host permissions for edits/cancel and RSVP rules; reminders and attendee
+  lists respect blocks and visibility.
+- Profile visibility/discoverability/DM policies enforced per viewer; blocked users are
+  filtered from discovery, matchmaking, messaging, rooms and notifications.
+- Admin console uses separate admin sessions (short TTL/idle timeout) and RBAC permissions
+  seeded for moderator/admin roles; every moderation action is audited; member endpoints
+  never trust client-supplied roles. Admin API tests cover forbidden/unauthorized paths.
 
-1. **Email delivery is not configured by default.** The `console` transport never delivers
-   mail; in development the link is shown in the UI/dev inbox. Production refuses to start
-   with `EMAIL_TRANSPORT=console`, but a real SMTP provider and verified sender domain must be
-   supplied (see `PROJECT_STATUS.md`).
-2. **No admin authentication yet.** The admin app has no sign-in and no privileged functions
-   (Phase 8).
-3. **Passkeys are not implemented.** The `webauthn_credentials` table exists; no endpoints or
-   UI exist.
-4. Rate limiting and login throttling are in-process memory; they reset on restart and are
-   not shared across replicas. There is no account lockout backoff yet.
-5. Web app CSP (headers/meta via reverse proxy) is still configured only on the API; the web
-   apps rely on React escaping and the proxy config in `infra/docker`.
-6. No automated dependency-vulnerability scanning or SAST is wired into CI yet.
-7. Docker/Compose, Caddy, coturn and LiveKit configs have not been executed in this
-   environment.
-8. Sessions/token rows are not purged by a scheduled job yet; expired rows are ignored and
-   revoked lazily (`idle_timeout`, account status) but remain in the database.
-9. No security-question/2FA recovery flow, and no email-change flow yet.
+### Input, uploads and output
 
-## 5. Secret management
+- Zod validation on request bodies/queries/params shared in `@kismet/validation`; uniform
+  error envelope; unknown fields rejected where schemas are strict.
+- Avatar uploads: size cap, MIME allowlist, `sharp` decode/re-encode to WebP with random
+  filename, served from a separate uploads prefix; no SVG uploads.
+- React escapes output by default; no `dangerouslySetInnerHTML`; profile fields plain text.
+- SQL via Drizzle/parameterized queries; no string-built user input.
 
-- Local: copy `.env.example` → `.env`; never commit `.env`.
-- Production: inject secrets as environment variables from your hosting secret store. Keep
-  `IP_HASH_SECRET`, `EMAIL_SMTP_URL`, `TURN_STATIC_AUTH_SECRET`, `LIVEKIT_API_SECRET`,
-  database and Redis passwords out of images and logs. Rotate `IP_HASH_SECRET` to break
-  linkability of old IP hashes. Rotate the TURN secret (short-lived credentials expire on
-  their own).
-- If a secret is ever committed: rotate it immediately, then purge history.
+### Headers, TLS, secrets and logs
+
+- API sends `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, CSP on API
+  responses, Permissions-Policy (camera/mic self only), COOP/CORP; HSTS in production.
+- Caddy edge sets CSP and the same headers for web/admin; `Caddyfile.prod` enables automatic
+  HTTPS and HSTS. `style-src` includes `'unsafe-inline'` for React inline style attributes;
+  scripts are external only.
+- Secrets come from environment variables; `.env.example` only in git; config errors never
+  print values; `/healthz` and config responses never expose secrets.
+- Logs redact passwords, tokens, cookies, authorization headers, emails; Phase 10 serializers
+  remove query strings, raw IPs and headers from request logs. IPs are stored only as keyed
+  HMAC hashes (`IP_HASH_SECRET`).
+- Error-tracking webhook sends only error metadata (no cookies, bodies, emails, IPs).
+- Metrics omit member data; optional bearer token protects `/metrics`; the public proxy does
+  not route `/metrics`.
+
+### Account deletion and export
+
+- Export requires authentication, CSRF and recent password confirmation; returns the
+  member's own data without secrets/tokens.
+- Deletion requires password confirmation, revokes sessions, soft-deletes/anonymizes
+  personal data per [PRIVACY.md](PRIVACY.md), removes stored avatar files, and keeps audit and
+  moderation records without message content. Verified by identity API tests.
+
+## 3. Verification snapshot
+
+- API unit/integration suites cover auth/CSRF/origin/session revocation, admin RBAC, rooms,
+  circles, events, safety/moderation, messaging, signaling, matchmaking and privacy actions.
+- Phase 10 adds `apps/api/src/__tests__/production.test.ts` (login backoff, metrics auth and
+  redaction, cleanup, error webhook), `security.test.ts` safe log fields, and an index audit
+  in `database.test.ts` (57 tables).
+- Phase 10 adds `e2e/a11y-flow.spec.ts`; full Playwright suite runs on CI.
+- Load baseline and limits: [PHASE10_LOAD_REPORT.md](PHASE10_LOAD_REPORT.md).
+
+## 4. Security headers summary
+
+| Header                    | API                          | Web/Admin/Proxy                                     | Prod proxy                    |
+| ------------------------- | ---------------------------- | --------------------------------------------------- | ----------------------------- |
+| Content-Security-Policy   | API default policy           | App CSP (no inline scripts/objects/frames)          | Same + HSTS                   |
+| Strict-Transport-Security | production                   | edge only                                           | yes, 1 year includeSubDomains |
+| X-Content-Type-Options    | nosniff                      | nosniff                                             | nosniff                       |
+| X-Frame-Options           | DENY                         | DENY                                                | DENY                          |
+| Referrer-Policy           | policy set                   | strict-origin-when-cross-origin (admin no-referrer) | same                          |
+| Permissions-Policy        | camera/mic self, rest denied | app policy                                          | app policy                    |
+| COOP/CORP                 | same-origin/same-site        | same-origin / same-site                             | same                          |
+
+## 5. External security configuration required
+
+- Domain + TLS (Caddy automatic certificates) and DNS; HSTS only on HTTPS.
+- Strong `POSTGRES_PASSWORD`, `REDIS_PASSWORD` (and TLS `rediss://`), `IP_HASH_SECRET`
+  (32+ random bytes; rotate to break old IP-hash linkability), `METRICS_TOKEN`,
+  `TURN_STATIC_AUTH_SECRET`, `LIVEKIT_API_KEY/SECRET`, SMTP credentials.
+- SMTP sender authentication (SPF/DKIM/DMARC) to protect verification/reset mail.
+- TURN over TLS (5349) with certificates for restrictive networks; restrict admin `/admin`
+  at the edge/identity proxy if desired.
+- Error-tracking receiver you control; scrapers for `/metrics` on the private network.
+- Optional age-assurance provider (default `none`); no provider is integrated by default.
+
+## 6. Known limitations and out of scope
+
+1. **Passkeys/WebAuthn and 2FA are not implemented.** The schema table exists; no endpoints or
+   recovery flow exist. Email/password only.
+2. **No email-change flow and no security-question recovery.**
+3. **No CAPTCHA/bot-proofing** beyond rate limits and per-account backoff.
+4. **In-process metrics are per instance**; with multiple API replicas scrape each instance.
+5. **Single-process sweepers** (matchmaking/rooms/reminders) assume one API instance;
+   horizontal scaling needs leader election or a redesign.
+6. **Backup restore uses `session_replication_role=replica`**, requiring elevated DB role
+   permissions; managed providers may require their own PITR/snapshot restore.
+7. **No automated dependency-vulnerability scanning or SAST in CI**; run `npm audit`/SCA in
+   your pipeline. Dependencies are pinned by lockfile.
+8. **No dedicated WAF/DDoS protection**; put the proxy behind a provider or rate-limit at
+   the edge if publicly exposed.
+9. **CSP allows inline styles** (`style-src 'unsafe-inline'`) because React uses style
+   attributes; scripts have no `unsafe-inline`/`unsafe-eval`.
+10. **Age assurance is an adapter boundary only** (`AGE_ASSURANCE_PROVIDER=none` default);
+    a real provider and human escalation policy are external configuration.
+11. **Production Docker/Caddy/coturn/LiveKit topologies were not executed in the build
+    sandbox** (no Docker); validate on the target host before launch.
+12. **No admin IP allowlist or SSO** built in; use the edge or an identity-aware proxy.
+13. **TURN/SFU media paths do not pass through Kismet**; their security (credentials, TLS,
+    firewall) depends on the configured services.
+14. **No silent recording or media storage exists**; SDP/ICE are relayed and not persisted.
+15. **Privacy notice and legal documents are engineering drafts** requiring counsel review.
+
+## 7. Secret management
+
+- Local: copy `.env.example` to `.env`; never commit it.
+- Production: inject from a secret store; never bake into images or logs. Rotate leaked
+  secrets immediately: database/Redis passwords, SMTP, TURN, LiveKit, `IP_HASH_SECRET`,
+  `METRICS_TOKEN`, error-tracker credentials. Rotating `IP_HASH_SECRET` invalidates old IP
+  hashes (expected). Session tokens are opaque and revoked per session/account.
+- If a secret reaches git history, rotate first, then purge history.

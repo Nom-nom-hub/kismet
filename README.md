@@ -3,14 +3,18 @@
 **Meet someone new. Stay for the people.**
 
 Kismet is a browser-based social video network: spontaneous 1:1 video discovery plus the
-persistent identity, friends, messages, group rooms, communities, events, safety tooling and
-admin console that make people stay. It is an original product with its own brand, visual
-identity and architecture.
+persistent identity, friends, messages, group rooms, circles, communities, events, reputation,
+safety tooling and admin console that keep people talking. It is an original product with its
+own brand, visual identity and architecture.
 
-> **Current state: Phase 1 — Foundation (v0.1.0).**
-> Brand, monorepo, design system, database schema, dev infrastructure, core API bootstrap
-> and documentation are in place. Accounts, video, matchmaking, messaging, rooms, safety
-> workflows and the admin tools are **planned** in later phases. See
+> **Current state: Phase 10 — Production readiness (v0.10.0).**
+> Accounts, onboarding, 1:1 matchmaking and calls, messaging, rooms (optional LiveKit group
+> video), events, circles, safety/moderation and the admin console are implemented and covered
+> by unit, API, database and Playwright tests. Phase 10 adds production hardening: per-account
+> login backoff, Redis-backed rate limits, Prometheus `/metrics`, an optional error-tracking
+> webhook, a safe-log serializer, retention cleanup, CSP/TLS production proxy config, a
+> measured load harness and a tested backup/restore drill. Production still needs external
+> services (SMTP, TURN, optional LiveKit/SFU, domain/TLS, optional age assurance). See
 > [PROJECT_STATUS.md](PROJECT_STATUS.md) for the exact, honest state of every area.
 
 ---
@@ -20,25 +24,26 @@ identity and architecture.
 ```
 apps/
   web/        Member app + public site (React, Vite, Tailwind, TanStack Query, React Router)
-  admin/      Separate admin console shell (React, Vite, Tailwind) — RBAC lands in Phase 8
-  api/        Fastify HTTP API + Socket.IO gateway (TypeScript)
+  admin/      Separate admin console with RBAC (React, Vite, Tailwind)
+  api/        Fastify HTTP API + Socket.IO gateway + migrate/cleanup CLIs (TypeScript)
 packages/
   ui/         Kismet design system "Nocturne": tokens, fonts, components, tests
   shared/     Brand constants, error/success envelopes, product limits
   config/     Typed environment config loaders (server + client)
   validation/ Zod input schemas shared by API and apps
   database/   Drizzle schema, SQL migrations, seed, migrator, embedded-Postgres test helper
-  auth/       Argon2id hashing, password policy, opaque session tokens (Phase 2 builds on this)
-  security/   Permissions-Policy, CORS origin check, IP hashing, log redaction
-  realtime/   Socket.IO wire contract, channel names (server wiring lands in Phase 3)
+  auth/       Argon2id hashing, password policy, opaque session tokens
+  security/   Permissions-Policy, CORS origin check, IP hashing, safe log fields, redaction
+  realtime/   Socket.IO wire contract, channel names, rate limit budgets
   webrtc/     ICE server config, coturn time-limited credentials, relay policy
-  matchmaking/ Compatibility scoring + queue key helpers (queue engine in Phase 4)
-  messaging/  Message normalization + direct-conversation key (DMs in Phase 5)
-  moderation/ Report categories, priorities, restriction taxonomy (workflows in Phase 7)
-infra/docker/   docker-compose, Dockerfiles, Caddy configs, coturn template
+  matchmaking/ Compatibility scoring + queue key helpers
+  messaging/  Message normalization + direct-conversation key
+  moderation/ Report categories, priorities, restriction taxonomy
+load/           Phase 10 load smoke harness (real HTTP + Socket.IO + embedded PostgreSQL)
+scripts/        Brand assets, logical DB backup/restore and the restore drill
+infra/docker/   Local + production Compose, Dockerfiles, Caddy/Caddyfile.prod, coturn/LiveKit
+docs/           ADRs, load report, browser support, cost model, phase screenshots
 brand/          Logo mark, wordmarks, favicon, PNG app icons, BRAND.md
-docs/adr/       Architecture decision records
-scripts/        Brand asset generator
 ```
 
 ## Requirements
@@ -53,11 +58,15 @@ scripts/        Brand asset generator
 # 1. Install dependencies
 npm install
 
-# 2. Start PostgreSQL + Redis (Docker is the easiest way to get them locally)
+# 2. Either start PostgreSQL + Redis from Compose...
 docker compose --env-file .env.example -f infra/docker/docker-compose.yml up -d postgres redis
-cp .env.example .env   # then edit if your local passwords/ports differ
+cp .env.example .env
 
-# 3. Create the schema and load demo data
+# ...or skip all infrastructure and use the self-contained stack:
+#    embedded PostgreSQL (migrated + seeded) + API :4000 + web :3000
+npm run stack:local
+
+# 3. With your own Postgres/Redis: create the schema and load demo data
 npm run db:migrate
 npm run db:seed
 
@@ -65,22 +74,24 @@ npm run db:seed
 npm run dev
 ```
 
-Open:
+Open <http://localhost:3000>. Demo member: `mira@kismet.local` / `kismet-demo-password`
+(non-production seed). Local staff: `moderator@kismet.local` and `admin@kismet.local` with
+the same password (admin console at <http://localhost:3001/admin/>).
 
 | URL                                   | What                                            |
 | ------------------------------------- | ----------------------------------------------- |
-| <http://localhost:3000>               | Public site (landing) with live API health pill |
-| <http://localhost:3000/styleguide>    | Design system style guide (all live components) |
-| <http://localhost:3001/admin/>        | Admin console shell (Phase 1 scaffold)          |
+| <http://localhost:3000>               | Member app + public landing page                |
+| <http://localhost:3000/styleguide>    | Design system style guide                       |
+| <http://localhost:3001/admin/>        | Admin console                                   |
 | <http://localhost:4000/healthz>       | API liveness                                    |
 | <http://localhost:4000/readyz>        | API readiness (PostgreSQL + Redis)              |
+| <http://localhost:4000/metrics>       | Prometheus metrics (Bearer token if configured) |
 | <http://localhost:4000/api/v1/health> | Public API health (`?verbose=true` adds checks) |
 
-Useful individual commands: `npm run dev:api`, `npm run dev:web`, `npm run dev:admin`.
 The Vite dev servers proxy `/api`, `/healthz`, `/readyz` and `/socket.io` to
-`http://127.0.0.1:4000`, so leaving `VITE_API_URL=` empty works even without CORS.
+`http://127.0.0.1:4000`, so an empty `VITE_API_URL` works without CORS.
 
-## Quickstart B — full Docker Compose stack
+## Quickstart B — full local Docker Compose stack
 
 ```bash
 cp .env.example .env
@@ -88,15 +99,17 @@ docker compose --env-file .env -f infra/docker/docker-compose.yml up --build
 ```
 
 Services: `postgres`, `redis`, `coturn`, `migrate` (one-shot), `api`, `web`, `admin`,
-`proxy` (Caddy edge on :8080), and an optional `livekit` SFU behind the `livekit` profile
-(`docker compose ... --profile livekit up --build`).
+`proxy` (Caddy edge on :8080), `mailpit`, and optional `livekit` (profile `livekit`). Open
+<http://localhost:8080> (member app), <http://localhost:8080/admin/> (admin).
 
-Then open <http://localhost:8080> (member app), <http://localhost:8080/admin/> (admin),
-<http://localhost:4000/healthz> (API).
+## Production
 
-> The Compose stack was written but **not executed** in the build environment because Docker is
-> unavailable there (and no YAML parser was available to validate it). See
-> [DEPLOYMENT.md](DEPLOYMENT.md); verify it on first run.
+The production topology is `infra/docker/docker-compose.prod.yml` with `Caddyfile.prod`
+(automatic HTTPS), one-shot `migrate`, health checks, graceful shutdown, read-only API
+container and persistent volumes. Copy [.env.production.example](.env.production.example) to
+`.env.production`, fill every required value, then follow [DEPLOYMENT.md](DEPLOYMENT.md).
+The Compose production stack and Caddy TLS config were **not executed in the build sandbox**
+(no Docker there); the backup/restore scripts were tested against real embedded PostgreSQL.
 
 ## Quality checks
 
@@ -104,54 +117,58 @@ Then open <http://localhost:8080> (member app), <http://localhost:8080/admin/> (
 npm run format:check   # Prettier
 npm run lint           # ESLint (flat config, TypeScript + React hooks)
 npm run typecheck      # tsc --noEmit in every workspace
-npm run test           # Vitest in every workspace (unit + embedded-Postgres DB tests)
+npm run test           # Vitest in every workspace (unit + embedded-PostgreSQL tests)
 npm run build          # Vite builds for web/admin + tsup bundle for the API
 npm run check          # all of the above, in order
+npm run load:smoke     # Phase 10 real load harness, writes docs/PHASE10_LOAD_REPORT.json
+npx tsx scripts/verify-backup-restore.ts   # real backup -> fresh DB restore drill
 ```
 
-Tests boot a real, throwaway PostgreSQL 19 server from the `embedded-postgres` dev
-dependency — no Docker or system database is needed for `npm run test`. See
-[TESTING.md](TESTING.md) for exact coverage and what is not tested yet.
+Tests boot a real, throwaway PostgreSQL server from the embedded-postgres dev dependency; no
+Docker or system Postgres is needed. `npm run test:e2e` runs the Playwright browser flows
+against `e2e/stack.ts` (needs Playwright Chromium and system libraries).
 
-## Demo data (local only)
+| Command                                                     | Purpose                                                        |
+| ----------------------------------------------------------- | -------------------------------------------------------------- |
+| `npm run dev`                                               | API + web + admin together                                     |
+| `npm run stack:local`                                       | Embedded PG + API + web for manual use                         |
+| `npm run build`                                             | Production builds for all apps                                 |
+| `npm run typecheck` / `lint` / `format` / `format:check`    | Static checks                                                  |
+| `npm run test`                                              | All Vitest suites                                              |
+| `npm run check`                                             | format:check + lint + typecheck + test + build                 |
+| `npm run db:generate` / `db:migrate` / `db:seed`            | Schema workflow                                                |
+| `npm run db:verify`                                         | Print server version, table count and applied migrations       |
+| `npm run db:cleanup`                                        | Purge expired sessions, tokens, notifications, logins, invites |
+| `npx tsx scripts/db-backup.ts`                              | Logical gzip JSONL backup (no pg_dump needed)                  |
+| `npx tsx scripts/db-restore.ts <file>`                      | Restore into `TARGET_DATABASE_URL` (single transaction)        |
+| `npm run load:smoke -- --out docs/PHASE10_LOAD_REPORT.json` | Measured load baseline                                         |
+| `npm run test:e2e`                                          | Playwright flows (tested on CI)                                |
+| `npm run screenshots:phase9`                                | Phase 9 screenshots (needs Chromium)                           |
+| `npm run brand:assets`                                      | Regenerate PNG icons from `brand/*.svg`                        |
 
-`npm run db:seed` is idempotent and creates three demo accounts
-(`mira@kismet.local`, `noah@kismet.local`, `kai@kismet.local`) with the password from
-`SEED_DEMO_PASSWORD` (default `kismet-demo-password`), 16 interests, one community, one
-scheduled room + event, one DM conversation, one match, one report + case, and a notification.
-Sign-in does not exist yet in Phase 1; the accounts exist for Phase 2 onward. The seed
-refuses to run with `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true`.
+## External configuration needed for production
 
-## Scripts
-
-| Command                                                  | Purpose                                                         |
-| -------------------------------------------------------- | --------------------------------------------------------------- |
-| `npm run dev`                                            | API + web + admin together                                      |
-| `npm run build`                                          | Production builds for all apps                                  |
-| `npm run typecheck` / `lint` / `format` / `format:check` | Static checks                                                   |
-| `npm run test`                                           | All Vitest suites                                               |
-| `npm run check`                                          | format:check + lint + typecheck + test + build                  |
-| `npm run db:generate`                                    | Generate a new SQL migration from schema changes                |
-| `npm run db:migrate`                                     | Apply pending migrations (`DATABASE_URL`)                       |
-| `npm run db:seed`                                        | Load demo data (idempotent)                                     |
-| `npm run db:verify`                                      | Print server version, table count and applied migrations        |
-| `npm run brand:assets`                                   | Regenerate PNG icons from `brand/*.svg` and copy into both apps |
-| `npm run docker:up` / `docker:down` / `docker:livekit`   | Compose helpers (use `.env`)                                    |
+Everything below is listed with exact variable names in
+[.env.production.example](.env.production.example) and [DEPLOYMENT.md](DEPLOYMENT.md):
+domain + DNS + TLS (Caddy), PostgreSQL, Redis, SMTP, TURN (and optional SFU/LiveKit), object
+storage for avatars (currently a persistent disk), VAPID/web-push (not implemented), an age
+assurance provider (adapter exists, default `none`), an error-tracking webhook (optional) and
+a metrics scraper token. Secrets never belong in git.
 
 ## Documentation
 
 - Product: [PRD.md](PRD.md) · [ROADMAP.md](ROADMAP.md) · [PROJECT_STATUS.md](PROJECT_STATUS.md) · [brand/BRAND.md](brand/BRAND.md)
 - Engineering: [ARCHITECTURE.md](ARCHITECTURE.md) · [DATABASE.md](DATABASE.md) · [API.md](API.md) · [WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md) · [WEBRTC.md](WEBRTC.md)
-- Operations: [DEPLOYMENT.md](DEPLOYMENT.md) · [OPERATIONS.md](OPERATIONS.md) · [TESTING.md](TESTING.md)
+- Operations: [DEPLOYMENT.md](DEPLOYMENT.md) · [OPERATIONS.md](OPERATIONS.md) · [TESTING.md](TESTING.md) · [COST_MODEL.md](COST_MODEL.md) · [BROWSER_SUPPORT.md](BROWSER_SUPPORT.md) · [PHASE10_LOAD_REPORT.md](PHASE10_LOAD_REPORT.md)
 - Safety & legal: [SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md) · [TRUST_AND_SAFETY.md](TRUST_AND_SAFETY.md)
-- Decisions: [docs/adr/](docs/adr/)
+- Decisions: [docs/adr/](docs/adr/) (Phase 10: [ADR-0019](docs/adr/0019-production-hardening.md))
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## Secrets
 
 Never commit a real `.env`. Every app and the repository root have an `.env.example`; copy it
-to `.env` (or `.env.local` for Vite apps) and edit locally. Production secrets belong in your
-hosting provider's secret store. See [SECURITY.md](SECURITY.md).
+to `.env` (or `.env.local` for Vite apps) and edit locally. Production uses
+`.env.production.example` as a template stored outside git. See [SECURITY.md](SECURITY.md).
 
 ## License
 

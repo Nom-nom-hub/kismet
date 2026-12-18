@@ -547,3 +547,22 @@ another profile.
 | `PUT`  | `/me/matching/advanced` | `{ enabled }`; applies only when both members opted in (see `docs/REPUTATION.md`) |
 
 Phase 9 integration tests: `apps/api/src/__tests__/advanced.test.ts`.
+
+## Phase 10 operational endpoints and behavior
+
+| Method | Path                 | Purpose                                                                                                                                                                                                                        |
+| ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`  | `/metrics`           | Prometheus text metrics; internal-only in production proxy. When `METRICS_TOKEN` is set, requires `Authorization: Bearer <token>` (timing-safe compare); otherwise 401.                                                        |
+| `POST` | `/api/v1/auth/login` | Adds per-account backoff: after `LOGIN_MAX_ATTEMPTS` failures the account is locked; responses are `429 RATE_LIMITED` with `error.details.retryAfterSeconds` until `locked_until` passes. Successful login clears the counter. |
+
+Other Phase 10 changes:
+
+- Request/response logs contain method, path without query, host and status only; credential
+  fields are redacted. Raw IPs are never logged; stored IPs are keyed HMAC hashes.
+- Unhandled 5xx errors can be POSTed to `ERROR_TRACKING_WEBHOOK_URL` (metadata only, no PII).
+- `npm run db:cleanup` / `node apps/api/dist/cleanup-cli.js` purges expired sessions, admin
+  sessions, verification/reset tokens, notifications, stale login rows and expired
+  invitations. Retention overrides: `REVOKED_RETENTION_DAYS`.
+- Rate limits use the Redis store when `REDIS_URL` is configured; in-memory otherwise.
+
+Phase 10 integration tests: `apps/api/src/__tests__/production.test.ts`.

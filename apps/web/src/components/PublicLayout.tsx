@@ -9,6 +9,9 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   return (
     <div className="flex min-h-dvh flex-col bg-ink-950">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <NavBar
         links={[
           { label: 'Home', href: '/' },
@@ -35,7 +38,13 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           )
         }
       />
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-12"
+      >
+        {children}
+      </main>
       <SiteFooter />
     </div>
   );

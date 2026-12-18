@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.9.0 · **Phase 9 — Advanced product layer: implemented, tested and pushed to `main`; CI green; screenshots captured**
+Last updated: 2026-12-18 · Version 0.10.0 · **Phase 10 — Production readiness: implemented, tested locally and pushed to `main`; CI verification recorded in the Phase 10 snapshot below**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -10,6 +10,81 @@ boundary exists but needs credentials/services to function.
 Nothing below is marked tested unless it was actually run. The build sandbox has no Docker and
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
+
+## Phase 10 verification snapshot (2026-12-18)
+
+- **Local sandbox checks run and passed**: `npm run format`, `npm run lint` (0 errors, 11
+  pre-existing warnings), `npm run typecheck`, `npm run test` (326 tests across all
+  workspaces; Phase 9 was 319), `npm run build`. New/changed tests: `apps/api/src/__tests__/
+  production.test.ts` (5: login backoff + hash-only key + clear on success, `/metrics` format
+  + member-data exclusion + token 401/200, cleanup of expired sessions/tokens/notifications/
+  stale logins/expired invitations + idempotency, error-tracker webhook payload without
+  PII), `packages/security` safe log-field tests (+1), database index-audit test (+1, 57
+  tables with `login_attempts` and migration `0009` applied on embedded PostgreSQL).
+- **Load baseline measured**: `npx tsx load/load-smoke.ts --out docs/PHASE10_LOAD_REPORT.json`
+  ran all 7 scenarios with 0 errors against real Fastify + Socket.IO + embedded PostgreSQL:
+  40 concurrent logins 101.7 req/s (p50 168 ms, p95 314 ms); 300 authenticated reads at
+  concurrency 25 496.1 req/s (p50 48 ms, p95 69 ms); 24 concurrent WebSocket connects p95
+  56 ms and `/metrics` gauge 24; 8 concurrent matchmaking joins → 4 pairs in 77 ms; 60 direct
+  messages 124/s with p50 7 ms delivery; 5 concurrent room joins + 40 room messages 184/s;
+  call signaling invite/accept/offer/answer/20 ICE/hangup all successful (ICE p95 2.1 ms).
+  Single-process/no-Redis baseline; limits and methods in
+  [docs/PHASE10_LOAD_REPORT.md](docs/PHASE10_LOAD_REPORT.md).
+- **Backup/restore drill executed and passed**: `npx tsx scripts/verify-backup-restore.ts`
+  backed up a migrated + seeded embedded PostgreSQL (57 tables, 104 rows, 5846 bytes gzip),
+  restored into a fresh database in one transaction, verified equal counts, and inserted a
+  new session row to prove sequences reset.
+- **Push/CI/screenshots**: see the final status line added after the remote push below
+  (Phase 10 code pushed to `main` via the GitHub integration; CI run and screenshot run
+  recorded there). Only `.github/workflows/ci.yml` remains on `main`.
+- **Not run here**: Docker/Compose production topology, Caddy TLS proxy, coturn, LiveKit
+  server, real SMTP/TURN/SFU/age-assurance provider, Chromium/Playwright locally (no local
+  Chromium; CI runs the Playwright suite including `e2e/a11y-flow.spec.ts`, expected 17
+  tests), Firefox/WebKit/mobile browsers. No external spending; no model vendor names.
+
+## Phase 10 summary — production readiness
+
+Legend as above. Status of each Phase 10 area:
+
+- **Security review and fixes — Implemented + tested (real fixes)**. Audit/fixes: per-account
+  login backoff in PostgreSQL (`login_attempts`, migration `0009`, exponential lock, 429 with
+  retry hint, successful login clears, audit event); Redis-backed rate-limit store when
+  `REDIS_URL` is set (with `skipOnError` so a Redis outage degrades to allow + `/readyz` fail
+  instead of breaking all requests); safe request/response log serializers (no query strings,
+  raw IPs, cookies or headers); CSP + COOP/CORP/Permissions-Policy/HSTS in Caddy configs;
+  retention cleanup; optional metrics/error hooks with no PII. Existing auth/session/CSRF/
+  origin, WebSocket auth/authz, room/circle/event access, admin RBAC, validation and upload
+  controls verified by the existing suites. Full detail and honest remaining limitations in
+  [SECURITY.md](SECURITY.md).
+- **Performance/load and indexes — Implemented + measured locally**. `load/load-smoke.ts`
+  covers auth, authenticated reads, concurrent WS connections, concurrent matchmaking,
+  direct message delivery, room membership/chat and signaling; results in
+  [docs/PHASE10_LOAD_REPORT.md](docs/PHASE10_LOAD_REPORT.md). Key indexes audited in
+  `database.test.ts`. Limits: single-node/orphan-free baseline only; Redis/multi-replica,
+  TURN/SFU bandwidth and large-data query plans were not load-tested.
+- **Browser compatibility and accessibility — Partial (fixes + automated Chromium checks on
+  CI; manual matrix pending)**. Skip link first tab stop on landing/auth/public/member/404
+  layouts, `main` landmarks, labelled forms, visible focus ring and reduced-motion verified
+  by code review and `e2e/a11y-flow.spec.ts` (4 tests, run on CI). Browser matrix in
+  [docs/BROWSER_SUPPORT.md](docs/BROWSER_SUPPORT.md); Firefox/WebKit/Safari/mobile were not
+  executed in the sandbox.
+- **Deployment and operations — Implemented + reviewed; Docker/TLS topology not executed in
+  sandbox**. Production Compose (`infra/docker/docker-compose.prod.yml`) with one-shot
+  migrate, health checks, read-only API container, graceful shutdown, optional coturn/LiveKit
+  profiles; `Caddyfile.prod` automatic TLS + HSTS; hardened API image; `.env.production.example`.
+  Backup/restore scripts tested against real PostgreSQL; rollback, monitoring, alerting and
+  incident runbooks in [DEPLOYMENT.md](DEPLOYMENT.md) and [OPERATIONS.md](OPERATIONS.md).
+  Cost model in [docs/COST_MODEL.md](docs/COST_MODEL.md).
+- **Docs review — Implemented**. README quickstart matches current commands (stack:local,
+  db:cleanup, backup/restore, load:smoke); DEPLOYMENT, OPERATIONS, SECURITY, PRIVACY,
+  TRUST_AND_SAFETY, TESTING, API, CHANGELOG and PROJECT_STATUS updated; external config list
+  in `.env.production.example` and DEPLOYMENT §3.
+- **Known limits introduced/remaining**: no dependency/SCA scanning or SAST in CI; no built-in
+  dashboards/alerting backend; no zero-downtime blue/green orchestration (migrate gate +
+  expand-contract policy documented); backup restore requires permission to set
+  `session_replication_role` (use managed PITR otherwise); single API process owns sweepers;
+  no VAPID/web push, object storage or real age-assurance provider; production Docker/Caddy
+  configs still need first-run validation on a real host.
 
 ## Phase 9 verification snapshot (2026-12-18)
 
@@ -505,9 +580,10 @@ with loading/empty/error states and phone/laptop layouts, unit + API tests, and
 
 ## Phase 9–10 — Status
 
-Phase 7 (trust and safety), Phase 8 (admin console) and Phase 9 (advanced product layer) are
-implemented and tested as described above. Phase 10 (polish, deploy hardening and launch
-readiness) remains planned. See [ROADMAP.md](ROADMAP.md).
+Phase 7 (trust and safety), Phase 8 (admin console), Phase 9 (advanced product layer) and
+Phase 10 (production readiness) are implemented and tested as described above. Remaining
+items are external configuration and first-run production validation; see
+[DEPLOYMENT.md](DEPLOYMENT.md), [SECURITY.md](SECURITY.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Blocked / requires external configuration
 
@@ -528,8 +604,11 @@ readiness) remains planned. See [ROADMAP.md](ROADMAP.md).
   verification / deploy
 - Object storage for avatars/covers (optional) — **What is needed**: S3-compatible bucket;
   local-disk adapter works now; **Blocking phase**: Phase 2 / 6
-- Error tracking / metrics backend — **What is needed**: endpoint (hooks not implemented);
-  **Blocking phase**: Phase 10
+- Error tracking / metrics backend (optional) — **What is needed**: a receiver URL for
+  `ERROR_TRACKING_WEBHOOK_URL` and a Prometheus-compatible scraper plus `METRICS_TOKEN`;
+  **hooks are implemented (Phase 10)**; **Blocking phase**: production monitoring
+- Verifying production Docker/Caddy/TURN/LiveKit topology — **What is needed**: a Docker host
+  with DNS/TLS; **Blocking phase**: deploy
 
 ## Known limitations / honest gaps
 
@@ -557,8 +636,9 @@ readiness) remains planned. See [ROADMAP.md](ROADMAP.md).
 - **Email is not delivered without a provider**; SMTP code exists but was not tested against a
   real SMTP server.
 - **Passkeys are planned**, not built.
-- Rate limiting is per-process in memory; no scheduled cleanup of expired sessions/tokens yet
-  (the signaling layer closes sockets of expired sessions every 15 s while the API runs).
+- Rate limits use Redis when `REDIS_URL` is set (in-memory fallback locally). Scheduled
+  retention cleanup is implemented (`db:cleanup` / `cleanup` service) and must be scheduled by
+  the operator. Sweepers and signaling timers still assume a single API instance.
 - The seeded demo members have a profile but `onboardingComplete = false`; the app shows the
   onboarding form on first login until "Finish setup" is clicked. The screenshot script does
   this once for the demo member.

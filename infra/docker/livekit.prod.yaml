@@ -1,0 +1,12 @@
+# Template for the optional self-hosted LiveKit profile in docker-compose.prod.yml.
+# Replace every placeholder and give the API the same key/secret via LIVEKIT_API_KEY and
+# LIVEKIT_API_SECRET. Managed LiveKit is an alternative; see DEPLOYMENT.md.
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: true
+keys:
+  REPLACE_WITH_LIVEKIT_API_KEY: REPLACE_WITH_LIVEKIT_API_SECRET
+logging:
+  level: info

@@ -7,7 +7,13 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ServerConfig } from '@kismet/config';
 import { createDb, type DatabasePool } from '@kismet/database';
-import { PERMISSIONS_POLICY, REDACT_PATHS, isOriginAllowed } from '@kismet/security';
+import {
+  PERMISSIONS_POLICY,
+  REDACT_PATHS,
+  isOriginAllowed,
+  requestLogFields,
+  responseLogFields,
+} from '@kismet/security';
 import { LIMITS, errorEnvelope } from '@kismet/shared';
 import type { AppContext } from './context.js';
 import { AppError, toErrorEnvelope } from './errors.js';
@@ -18,6 +24,9 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerDevRoutes } from './routes/dev.js';
 import { registerFileRoutes } from './routes/files.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerMetricsRoute } from './routes/metrics.js';
+import { createMetricsRegistry } from './metrics.js';
+import { createErrorTracker } from './services/error-tracking.js';
 import { registerMeRoutes } from './routes/me.js';
 import { registerProfileRoutes } from './routes/profiles.js';
 import { registerSocialRoutes } from './routes/social.js';
@@ -123,12 +132,19 @@ function buildLoggerOptions(config: ServerConfig): Record<string, unknown> {
     formatters: {
       level: (label: string) => ({ level: label }),
     },
+    // Keep raw IP addresses, cookies, headers and query strings out of request logs.
+    serializers: {
+      req: (request: Parameters<typeof requestLogFields>[0]) => requestLogFields(request),
+      res: (response: { statusCode?: unknown }) => responseLogFields(response),
+    },
   };
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   const { config, pool } = options;
   const redis = options.redis ?? null;
+  const metrics = createMetricsRegistry();
+  let wsConnections = 0;
 
   const app = Fastify({
     logger: options.logger === false ? false : buildLoggerOptions(config),
@@ -162,6 +178,16 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     return payload;
   });
 
+  app.addHook('onResponse', async (request, reply) => {
+    const route = request.routeOptions?.url ?? 'unmatched';
+    metrics.observeHttp(
+      request.method,
+      route.split('?')[0] ?? route,
+      reply.statusCode,
+      reply.elapsedTime,
+    );
+  });
+
   // --- CORS: explicit origin allowlist --------------------------------------
   await app.register(cors, {
     origin: (origin, callback) => {
@@ -189,6 +215,17 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
         requestId: String(request.id),
       }),
     }),
+    // Shared counters across replicas when Redis is configured; in-process memory otherwise.
+    // If the Redis store fails, allow the request (availability) and let /readyz report the
+    // dependency failure instead of turning every request into a 500.
+    ...(redis ? { redis, skipOnError: true } : {}),
+  });
+
+  const errorTracker = createErrorTracker({
+    ...(config.ERROR_TRACKING_WEBHOOK_URL ? { url: config.ERROR_TRACKING_WEBHOOK_URL } : {}),
+    log: app.log,
+    environment: config.NODE_ENV,
+    version: config.APP_VERSION,
   });
 
   // --- Errors: always the shared error envelope -----------------------------
@@ -212,6 +249,11 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     const statusCode = typeof error.statusCode === 'number' ? error.statusCode : 500;
     if (statusCode >= 500) {
       request.log.error({ err: unknownError, requestId: request.id }, 'Unhandled request error');
+      errorTracker.capture(unknownError, {
+        requestId: String(request.id),
+        method: request.method,
+        path: request.url.split('?')[0] ?? '/',
+      });
     } else {
       request.log.info(
         { code: error.code, statusCode, requestId: request.id },
@@ -313,6 +355,12 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
 
   // --- Routes ----------------------------------------------------------------
   await registerHealthRoutes(app, { config, pool, redis });
+  await registerMetricsRoute(app, {
+    config,
+    pool,
+    registry: metrics,
+    getWsConnections: () => wsConnections,
+  });
   await registerAuthRoutes(app, { ctx, authService });
   await registerMeRoutes(app, { ctx, authService, profileService, accountService });
   await registerProfileRoutes(app, { ctx, profileService });
@@ -343,6 +391,9 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     roomsService,
     ...(options.rooms?.socketLimits ? { roomLimits: options.rooms.socketLimits } : {}),
     ...(options.messaging?.socketLimits ? { messagingLimits: options.messaging.socketLimits } : {}),
+    onConnectionChange: (count: number) => {
+      wsConnections = count;
+    },
   });
 
   const sweepIntervalMs = options.rooms?.sweepIntervalMs ?? 60_000;

@@ -1,4 +1,5 @@
-import { and, desc, eq, gt, isNull, lte, ne, or } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, desc, eq, gt, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import {
   EMAIL_VERIFICATION_TTL_HOURS,
   PASSWORD_RESET_TTL_MINUTES,
@@ -25,6 +26,7 @@ import {
 import {
   accountRestrictions,
   emailVerificationTokens,
+  loginAttempts,
   matchmakingPreferences,
   passwordResetTokens,
   profiles,
@@ -351,11 +353,62 @@ export function createAuthService(
       input: LoginInput,
       meta: RequestMeta,
     ): Promise<AuthResponse & { token: string; sessionId: string; expiresAt: Date }> {
+      // Per-account backoff: keyed by a hash of the email so no raw address is stored.
+      const backoffKey = createHash('sha256')
+        .update(input.email.trim().toLowerCase())
+        .digest('hex');
+      const [attempt] = await db
+        .select()
+        .from(loginAttempts)
+        .where(eq(loginAttempts.keyHash, backoffKey))
+        .limit(1);
+      const nowMs = Date.now();
+      if (attempt?.lockedUntil && attempt.lockedUntil.getTime() > nowMs) {
+        const retryAfterSeconds = Math.ceil((attempt.lockedUntil.getTime() - nowMs) / 1000);
+        await writeAudit(db, {
+          actorId: null,
+          actorRole: null,
+          action: 'auth.login_blocked',
+          entityType: 'user',
+          ipHash: meta.ipHash,
+          userAgent: meta.userAgent,
+          metadata: { reason: 'backoff' },
+        });
+        throw new AppError(
+          ERROR_CODES.RATE_LIMITED,
+          'Too many sign-in attempts. Try again later.',
+          {
+            retryAfterSeconds,
+          },
+        );
+      }
+
       const [user] = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
       const storedHash = user?.passwordHash ?? (await dummyHash());
       const passwordOk = await verifyPassword(storedHash, input.password);
 
       if (!user || !user.passwordHash || !passwordOk) {
+        const failedAt = new Date();
+        const [updated] = await db
+          .insert(loginAttempts)
+          .values({ keyHash: backoffKey, failedCount: 1, updatedAt: failedAt })
+          .onConflictDoUpdate({
+            target: loginAttempts.keyHash,
+            set: { failedCount: sql`${loginAttempts.failedCount} + 1`, updatedAt: failedAt },
+          })
+          .returning({ failedCount: loginAttempts.failedCount });
+        const failedCount = updated?.failedCount ?? 1;
+        if (failedCount >= config.LOGIN_MAX_ATTEMPTS) {
+          const exponent = failedCount - config.LOGIN_MAX_ATTEMPTS;
+          const delaySeconds = Math.min(
+            config.LOGIN_BACKOFF_MAX_SECONDS,
+            config.LOGIN_BACKOFF_BASE_SECONDS * 2 ** Math.min(exponent, 20),
+          );
+          await db
+            .update(loginAttempts)
+            .set({ lockedUntil: new Date(failedAt.getTime() + delaySeconds * 1000) })
+            .where(eq(loginAttempts.keyHash, backoffKey));
+        }
         await writeAudit(db, {
           actorId: user?.id ?? null,
           actorRole: user?.role ?? null,
@@ -364,7 +417,7 @@ export function createAuthService(
           entityId: user?.id,
           ipHash: meta.ipHash,
           userAgent: meta.userAgent,
-          metadata: { reason: 'invalid_credentials' },
+          metadata: { reason: 'invalid_credentials', failedCount },
         });
         throw new AppError(ERROR_CODES.UNAUTHENTICATED, 'Email or password is incorrect.');
       }
@@ -435,6 +488,7 @@ export function createAuthService(
         .update(users)
         .set({ lastActiveAt: now, ...(passwordHash !== user.passwordHash ? { passwordHash } : {}) })
         .where(eq(users.id, user.id));
+      await db.delete(loginAttempts).where(eq(loginAttempts.keyHash, backoffKey));
 
       await writeAudit(db, {
         actorId: user.id,

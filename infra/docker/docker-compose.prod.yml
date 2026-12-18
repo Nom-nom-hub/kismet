@@ -1,0 +1,279 @@
+# Kismet production Compose topology (Phase 10).
+#
+#   cp .env.production.example .env.production   # fill in every required value
+#   docker compose --env-file .env.production -f infra/docker/docker-compose.prod.yml up -d --build
+#
+# Expected topology in front of this file: DNS for KISMET_DOMAIN points at this host and
+# ports 80/443 are reachable so Caddy can obtain TLS certificates. For managed Postgres or
+# Redis, remove the local service and point DATABASE_URL / REDIS_URL at the managed instance.
+# Coturn and LiveKit are optional profiles: `--profile turn` and `--profile livekit`.
+#
+# This file was NOT executed in the build sandbox (no Docker there). See DEPLOYMENT.md.
+
+name: ${COMPOSE_PROJECT_NAME:-kismet}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [kismet]
+    # Do not publish 5432 to the public network. Use host firewall rules if remote access is
+    # needed for backups; run backup scripts inside this network.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      [
+        'redis-server',
+        '--appendonly',
+        'no',
+        '--save',
+        '',
+        '--requirepass',
+        '${REDIS_PASSWORD:?REDIS_PASSWORD is required}',
+      ]
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    networks: [kismet]
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: 'no'
+    command: ['node', 'apps/api/dist/migrate-cli.js']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:?IP_HASH_SECRET is required}
+      MIGRATIONS_FOLDER: /app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [kismet]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${APP_VERSION:-0.10.0}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      TRUST_PROXY: 'true'
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
+      RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-1 minute}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:?IP_HASH_SECRET is required}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:?APP_PUBLIC_URL is required}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+      SESSION_IDLE_TIMEOUT_MINUTES: ${SESSION_IDLE_TIMEOUT_MINUTES:-1440}
+      ADMIN_SESSION_TTL_HOURS: ${ADMIN_SESSION_TTL_HOURS:-12}
+      ADMIN_SESSION_IDLE_TIMEOUT_MINUTES: ${ADMIN_SESSION_IDLE_TIMEOUT_MINUTES:-60}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
+      AUTH_RATE_LIMIT_WINDOW: ${AUTH_RATE_LIMIT_WINDOW:-15 minutes}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
+      LOGIN_BACKOFF_BASE_SECONDS: ${LOGIN_BACKOFF_BASE_SECONDS:-60}
+      LOGIN_BACKOFF_MAX_SECONDS: ${LOGIN_BACKOFF_MAX_SECONDS:-900}
+      EMAIL_TRANSPORT: smtp
+      EMAIL_FROM: ${EMAIL_FROM:?EMAIL_FROM is required}
+      EMAIL_SMTP_URL: ${EMAIL_SMTP_URL:?EMAIL_SMTP_URL is required}
+      UPLOAD_DIR: /app/data/uploads
+      STUN_URLS: ${STUN_URLS:-}
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:-}
+      TURN_CREDENTIAL_TTL_SECONDS: ${TURN_CREDENTIAL_TTL_SECONDS:-3600}
+      ICE_TRANSPORT_POLICY: ${ICE_TRANSPORT_POLICY:-relay}
+      LIVEKIT_ENABLED: ${LIVEKIT_ENABLED:-false}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      AGE_ASSURANCE_PROVIDER: ${AGE_ASSURANCE_PROVIDER:-none}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      ERROR_TRACKING_WEBHOOK_URL: ${ERROR_TRACKING_WEBHOOK_URL:-}
+      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-10000}
+    volumes:
+      - uploads:/app/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks: [kismet]
+
+  # Run retention cleanup on a schedule with cron or your orchestrator:
+  #   docker compose ... run --rm cleanup
+  cleanup:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: 'no'
+    profiles: ['ops']
+    command: ['node', 'apps/api/dist/cleanup-cli.js']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:?IP_HASH_SECRET is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [kismet]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_API_URL: ''
+        VITE_WS_URL: /socket.io
+        VITE_APP_VERSION: ${APP_VERSION:-0.10.0}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:3000/']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [kismet]
+
+  admin:
+    build:
+      context: ../..
+      dockerfile: infra/docker/admin.Dockerfile
+      args:
+        VITE_API_URL: ''
+        VITE_WS_URL: /socket.io
+        VITE_APP_VERSION: ${APP_VERSION:-0.10.0}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:3001/admin/']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [kismet]
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      KISMET_DOMAIN: ${KISMET_DOMAIN:?KISMET_DOMAIN is required}
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+      admin:
+        condition: service_started
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:80/healthz']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [kismet]
+
+  # Optional self-hosted TURN relay. For production TLS on 5349, mount certificates and add
+  # cert/pkey flags; see infra/docker/turnserver.conf and WEBRTC.md.
+  coturn:
+    image: coturn/coturn:latest
+    profiles: ['turn']
+    restart: unless-stopped
+    command:
+      - '-n'
+      - '--log-file=stdout'
+      - '--lt-cred-mech'
+      - '--use-auth-secret'
+      - '--static-auth-secret=${TURN_STATIC_AUTH_SECRET:?TURN_STATIC_AUTH_SECRET is required}'
+      - '--realm=${TURN_REALM:?TURN_REALM is required}'
+      - '--fingerprint'
+      - '--no-cli'
+      - '--no-tlsv1'
+      - '--no-tlsv1_1'
+      - '--min-port=${TURN_MIN_PORT:-49160}'
+      - '--max-port=${TURN_MAX_PORT:-49200}'
+      - '--listening-port=3478'
+      - '--listening-ip=0.0.0.0'
+      - '--external-ip=${TURN_EXTERNAL_IP:?TURN_EXTERNAL_IP is required}'
+    ports:
+      - '3478:3478/udp'
+      - '3478:3478/tcp'
+      - '49160-49200:49160-49200/udp'
+    networks: [kismet]
+
+  # Optional self-hosted SFU (LiveKit). Managed LiveKit is the simpler production option.
+  livekit:
+    image: livekit/livekit-server:latest
+    profiles: ['livekit']
+    restart: unless-stopped
+    command: ['--config', '/etc/livekit.yaml']
+    volumes:
+      - ./livekit.prod.yaml:/etc/livekit.yaml:ro
+    ports:
+      - '7881:7881/tcp'
+      - '7882:7882/udp'
+    networks: [kismet]
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:
+
+networks:
+  kismet:
+    driver: bridge

@@ -11,9 +11,9 @@ export function SiteFooter() {
           <KismetLogo size={28} />
           <p className="mt-3 text-sm leading-relaxed text-cream-400">{BRAND.tagline}</p>
           <p className="mt-4 text-xs text-cream-500">
-            Phase 2 build: accounts, profiles and privacy settings are live. Video and rooms arrive
-            in later phases. See <code className="font-mono text-cream-400">PROJECT_STATUS.md</code>{' '}
-            for the exact state.
+            An independent project built in the open. See{' '}
+            <code className="font-mono text-cream-400">PROJECT_STATUS.md</code> for what is live and
+            what still needs external configuration.
           </p>
         </div>
         <div className="flex flex-col gap-3">

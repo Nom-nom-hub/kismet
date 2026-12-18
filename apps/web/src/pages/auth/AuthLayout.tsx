@@ -44,12 +44,19 @@ export interface AuthLayoutProps {
 export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProps) {
   return (
     <div className="flex min-h-dvh flex-col bg-ink-950">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <div className="bg-aurora relative flex-1">
         <div
           className="bg-grid-faint pointer-events-none absolute inset-0 opacity-50 [mask-image:linear-gradient(to_bottom,black,transparent_80%)]"
           aria-hidden="true"
         />
-        <div className="relative mx-auto flex w-full max-w-md flex-col px-4 py-8 sm:px-6 sm:py-14">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="relative mx-auto flex w-full max-w-md flex-col px-4 py-8 outline-none sm:px-6 sm:py-14"
+        >
           <Link to="/" className="mb-8 inline-flex w-fit rounded-md" aria-label="Kismet home">
             <KismetLogo size={30} />
           </Link>
@@ -61,7 +68,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
             <div className="mt-6">{children}</div>
           </Panel>
           {footer ? <div className="mt-6 text-center text-sm text-cream-400">{footer}</div> : null}
-        </div>
+        </main>
       </div>
     </div>
   );

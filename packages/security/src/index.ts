@@ -3,6 +3,29 @@ import { createHmac } from 'node:crypto';
 export * from './redaction.js';
 
 /**
+ * Safe HTTP request fields for structured logs. Keeps the method, path (query removed)
+ * and host, and never includes the raw IP address, cookies, headers or query values.
+ */
+export function requestLogFields(req: {
+  method?: unknown;
+  url?: unknown;
+  host?: unknown;
+  headers?: Record<string, unknown>;
+}): { method: string; url: string; host?: string } {
+  const method = typeof req.method === 'string' ? req.method : 'UNKNOWN';
+  const rawUrl = typeof req.url === 'string' ? req.url : '/';
+  const url = rawUrl.split('?')[0] ?? '/';
+  const headerHost = req.headers && typeof req.headers.host === 'string' ? req.headers.host : null;
+  const host = headerHost ?? (typeof req.host === 'string' ? req.host : undefined);
+  return host ? { method, url, host } : { method, url };
+}
+
+/** Safe response fields for structured logs: status code only. */
+export function responseLogFields(res: { statusCode?: unknown }): { statusCode: number } {
+  return { statusCode: typeof res.statusCode === 'number' ? res.statusCode : 0 };
+}
+
+/**
  * Permissions-Policy header for the web apps. Kismet needs camera and microphone
  * (for video), nothing else. Helmet does not set this header, so the API adds it
  * and the reverse proxy mirrors it for static apps.

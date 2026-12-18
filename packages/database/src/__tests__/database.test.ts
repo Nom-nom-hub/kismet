@@ -57,7 +57,7 @@ describe('migrations', () => {
       "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
     );
     const tables = result.rows.map((row) => row.table_name);
-    expect(tables).toHaveLength(56);
+    expect(tables).toHaveLength(57);
     expect(tables).toEqual(
       expect.arrayContaining([
         'users',
@@ -112,6 +112,31 @@ describe('migrations', () => {
         'community_activities',
         'activity_favorites',
         'language_exchange_preferences',
+        'login_attempts',
+      ]),
+    );
+  });
+
+  it('have indexes for the main lookup and cleanup paths', async () => {
+    const result = await pool.query<{ indexname: string }>(
+      "select indexname from pg_indexes where schemaname = 'public'",
+    );
+    const indexes = result.rows.map((row) => row.indexname);
+    expect(indexes).toEqual(
+      expect.arrayContaining([
+        'sessions_token_hash_unique',
+        'sessions_expires_idx',
+        'admin_sessions_token_hash_unique',
+        'messages_conversation_created_idx',
+        'messages_sender_idx',
+        'room_memberships_user_status_idx',
+        'room_invitations_expires_idx',
+        'notifications_expires_idx',
+        'matchmaking_queue_joined_idx',
+        'login_attempts_locked_idx',
+        'login_attempts_updated_idx',
+        'audit_logs_created_idx',
+        'circle_posts_circle_created_idx',
       ]),
     );
   });

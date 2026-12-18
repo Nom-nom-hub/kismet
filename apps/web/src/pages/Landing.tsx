@@ -78,6 +78,9 @@ const ROOM_EXAMPLES = [
 export function Landing() {
   return (
     <div className="min-h-dvh bg-ink-950">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <NavBar
         links={[
           { label: 'How it works', href: '#how' },
@@ -88,12 +91,12 @@ export function Landing() {
         ]}
         actions={
           <Badge tone="ember" className="hidden md:inline-flex">
-            Phase 1 · Foundation
+            Open beta · Built in the open
           </Badge>
         }
       />
 
-      <main>
+      <main id="main-content" tabIndex={-1} className="outline-none">
         {/* ---------------------------------------------------------------- Hero */}
         <section className="bg-aurora relative overflow-hidden">
           <div

@@ -69,6 +69,8 @@ export interface SocketGatewayDeps {
     sendsPerWindow: number;
     sendsWindowMs: number;
   };
+  /** Observability hook: called with the current Socket.IO client count. */
+  onConnectionChange?: (count: number) => void;
 }
 
 /**
@@ -181,6 +183,10 @@ export function createSocketGateway(
   io.on('connection', (socket) => {
     const userId = socket.data.userId as string;
     const username = socket.data.username as string;
+    deps.onConnectionChange?.(io.engine.clientsCount);
+    socket.on('disconnect', () => {
+      deps.onConnectionChange?.(io.engine.clientsCount);
+    });
     app.log.debug({ socketId: socket.id, userId }, 'authenticated socket connected');
     socket.emit('hello', {
       userId,

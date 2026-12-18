@@ -5,6 +5,8 @@ import {
   hashIp,
   isOriginAllowed,
   redactObject,
+  requestLogFields,
+  responseLogFields,
 } from '../index.js';
 
 describe('isOriginAllowed', () => {
@@ -67,6 +69,25 @@ describe('log redaction', () => {
     });
     expect(output.nested[0]).toEqual({ apiKey: '[REDACTED]', note: 'ok' });
     expect(output.count).toBe(3);
+  });
+});
+
+describe('safe request log fields', () => {
+  it('drops query strings, IP addresses, cookies and headers', () => {
+    const fields = requestLogFields({
+      method: 'POST',
+      url: '/api/v1/me?token=secret&email=mira@example.com',
+      headers: {
+        host: 'kismet.example',
+        cookie: 'kismet_session=abc',
+        'x-forwarded-for': '203.0.113.9',
+      },
+    });
+    expect(fields).toEqual({ method: 'POST', url: '/api/v1/me', host: 'kismet.example' });
+    expect(JSON.stringify(fields)).not.toContain('secret');
+    expect(JSON.stringify(fields)).not.toContain('203.0.113.9');
+    expect(JSON.stringify(fields)).not.toContain('kismet_session');
+    expect(responseLogFields({ statusCode: 201 })).toEqual({ statusCode: 201 });
   });
 });
 

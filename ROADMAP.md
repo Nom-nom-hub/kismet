@@ -85,6 +85,8 @@ embedded-Postgres integration tests.
 
 ## Phase 10 — Production readiness
 
+Status (2026-12-18): implemented and tested locally; see PROJECT_STATUS.md. Docker/Caddy/coturn/LiveKit topologies were not executed in the sandbox; external services still required for production. Dependency/SCA scanning, zero-downtime migration orchestration and dashboards/alerting backends were not added (hooks + runbook documented).
+
 - Security review + penetration test, dependency/SCA scanning, CSP hardening for web.
 - Load tests: concurrent matchmaking, WebSocket connections, message fan-out, auth, room
   membership; performance measurement and tuning.

@@ -1,5 +1,6 @@
 # Edge reverse proxy for the Kismet local stack (http://localhost:8080).
-# Routes by path so web, admin and API share one origin.
+# Routes by path so web, admin and API share one origin. /metrics is intentionally NOT
+# exposed through this public edge; scrape the API directly on the internal network.
 :8080 {
 	encode zstd gzip
 
@@ -21,5 +22,7 @@
 		-Server
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Cross-Origin-Opener-Policy "same-origin"
 	}
 }

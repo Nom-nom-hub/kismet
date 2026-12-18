@@ -129,6 +129,18 @@ const baseServerConfigSchema = z.object({
 
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(10),
   AUTH_RATE_LIMIT_WINDOW: z.string().min(2).max(32).default('15 minutes'),
+
+  /** Per-account sign-in backoff after repeated failed passwords (Phase 10). */
+  LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(2).max(100).default(5),
+  LOGIN_BACKOFF_BASE_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  LOGIN_BACKOFF_MAX_SECONDS: z.coerce.number().int().min(1).max(86400).default(900),
+
+  /** Optional service hooks for operations (Phase 10). No vendor is bundled. */
+  METRICS_TOKEN: optionalString,
+  ERROR_TRACKING_WEBHOOK_URL: optionalString.refine(
+    (value) => value === undefined || /^https?:\/\//.test(value),
+    'ERROR_TRACKING_WEBHOOK_URL must be an http(s) URL',
+  ),
 });
 
 export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ctx) => {
@@ -191,6 +203,13 @@ export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ct
       code: 'custom',
       path: ['TURN_URLS'],
       message: 'TURN_URLS is required when ICE_TRANSPORT_POLICY=relay in production',
+    });
+  }
+  if (config.LOGIN_BACKOFF_BASE_SECONDS > config.LOGIN_BACKOFF_MAX_SECONDS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['LOGIN_BACKOFF_BASE_SECONDS'],
+      message: 'LOGIN_BACKOFF_BASE_SECONDS must not exceed LOGIN_BACKOFF_MAX_SECONDS',
     });
   }
   if (config.LIVEKIT_ENABLED) {

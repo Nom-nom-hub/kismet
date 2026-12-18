@@ -235,6 +235,25 @@
     outline-offset: 2px;
   }
 
+  .skip-link {
+    position: fixed;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 100;
+    transform: translateY(-200%);
+    border-radius: 9999px;
+    background-color: var(--color-cream-50);
+    color: var(--color-ink-950);
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+
+  .skip-link:focus {
+    transform: translateY(0);
+  }
+
   a {
     color: inherit;
   }

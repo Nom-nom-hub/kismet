@@ -4,6 +4,51 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.10.0] — 2026-12-18 — Phase 10: Production readiness
+
+### Added
+
+- **Security hardening**: per-account login backoff (`login_attempts` table, migration `0009`,
+  SHA-256 keyed by lowercased email, exponential lockout, 429 `RATE_LIMITED` with
+  `retryAfterSeconds`, `auth.login_blocked` audit, cleared on success); Redis-backed rate-limit
+  store when `REDIS_URL` is set; safe request/response log serializers (no query strings, raw
+  IPs, cookies or headers); `login_attempts` and cleanup-path index audit test.
+- **Observability**: Prometheus `/metrics` (HTTP count/duration histogram, 5xx counter,
+  WebSocket gauge, matchmaking queue depth, active rooms, uptime; optional Bearer
+  `METRICS_TOKEN`); optional `ERROR_TRACKING_WEBHOOK_URL` for unhandled 5xx metadata with no PII;
+  structured request logging fields.
+- **Retention**: `cleanup` CLI/service and `npm run db:cleanup` purging expired sessions,
+  admin sessions, verification/reset tokens, notifications, stale login rows and expired
+  invitations; tests and Compose ops profile.
+- **Deployment**: production Compose topology (`infra/docker/docker-compose.prod.yml`) with
+  one-shot `migrate`, health checks, read-only API container, graceful shutdown, persistent
+  volumes, optional `coturn`/`livekit` profiles, `Caddyfile.prod` automatic HTTPS + HSTS;
+  CSP and security headers on web/admin/local/prod Caddyfiles; hardened API image (pruned
+  runtime deps, non-root, healthcheck); `.env.production.example` with every external setting.
+- **Backup/restore**: tool-free logical gzip JSONL backup (`scripts/db-backup.ts`) and
+  one-transaction restore with sequence reset and row-count verification
+  (`scripts/db-restore.ts`), plus an executed embedded-PostgreSQL drill
+  (`scripts/verify-backup-restore.ts`).
+- **Load baseline**: real HTTP + Socket.IO + PostgreSQL harness (`load/load-smoke.ts`,
+  `npm run load:smoke`) covering auth, authenticated reads, 24 WebSocket connections,
+  concurrent matchmaking, direct message delivery, room membership/chat and call signaling;
+  measured results in `docs/PHASE10_LOAD_REPORT.md` and JSON.
+- **Accessibility**: skip-to-main-content link as first tab stop on landing, auth, member,
+  public and 404 layouts; extra `main` landmarks; corrected stale Phase 1/2 UI copy; Playwright
+  `e2e/a11y-flow.spec.ts` covering keyboard skip link, landmarks, labelled forms, focus ring
+  and reduced motion; browser support matrix in `docs/BROWSER_SUPPORT.md`.
+- **Docs**: rewritten README, DEPLOYMENT, OPERATIONS, SECURITY; updated PRIVACY,
+  TRUST_AND_SAFETY, TESTING, API, CHANGELOG and PROJECT_STATUS; new `docs/COST_MODEL.md`,
+  `docs/PHASE10_LOAD_REPORT.md`, `docs/BROWSER_SUPPORT.md`, ADR-0019.
+
+### Verified
+
+- Local checks: format, lint, typecheck, full Vitest suite and production builds pass.
+- Backup/restore drill passed against real embedded PostgreSQL (57 tables, 104 rows restored).
+- Load smoke ran all seven scenarios with no errors; numbers are single-node local baseline.
+- Not run in sandbox: Docker/Compose/Caddy/coturn/LiveKit topologies, real SMTP/TURN/SFU/age
+  provider, Chromium/Playwright locally (runs on CI), Firefox/WebKit/mobile browsers.
+
 ## [0.9.0] — 2026-12-18 — Phase 9: Advanced product layer
 
 ### Added

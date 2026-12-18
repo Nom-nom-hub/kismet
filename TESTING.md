@@ -344,3 +344,30 @@ Not run / requires external setup:
   best-effort and covered only by unconfigured/boundary tests), real SMTP and real age
   provider still not configured.
 - Role-management UI/API (not in Phase 8 scope; no endpoint exists).
+
+## Phase 10 production-readiness tests and drills
+
+- `apps/api/src/__tests__/production.test.ts` (5 tests): per-account login backoff (lock after
+  5 failures, 429 `RATE_LIMITED` with retry hint, key is a hash not the email, success clears
+  it), `/metrics` content + no member data + `METRICS_TOKEN` 401/200 with timing-safe bearer,
+  retention cleanup against embedded PostgreSQL (expired session, verification token,
+  notification, stale login row, expired invitation; idempotent second run), error-tracking
+  webhook payload (no token/query/cookie), and metrics with a cookie session containing no
+  member data.
+- `packages/security/src/__tests__/security.test.ts` adds safe log-field tests (drops query
+  strings, IPs, cookies, headers).
+- `packages/database/src/__tests__/database.test.ts` updated to 57 tables (adds `login_attempts`)
+  and audits core lookup/cleanup indexes.
+- `e2e/a11y-flow.spec.ts` (4 Playwright tests, run on CI): skip link first in tab order and
+  moving focus to `main`, labelled login fields + alert, member home landmarks + visible
+  keyboard focus outline, `prefers-reduced-motion` honored and images have `alt`.
+- Load baseline: `npm run load:smoke -- --out docs/PHASE10_LOAD_REPORT.json` — real HTTP,
+  Socket.IO and embedded PostgreSQL; results and limits in
+  [docs/PHASE10_LOAD_REPORT.md](docs/PHASE10_LOAD_REPORT.md).
+- Backup/restore drill: `npx tsx scripts/verify-backup-restore.ts` — real backup, fresh
+  database restore, 57 tables / 104 rows compared, sequence reset verified.
+- Run the full local check with `npm run check` (includes the Phase 10 suites above).
+
+Not run locally: Docker/Compose/Caddy/coturn/LiveKit topologies, real SMTP/TURN/SFU/age
+provider, Chromium/Playwright (CI only), Firefox/WebKit/mobile browsers (manual matrix in
+[docs/BROWSER_SUPPORT.md](docs/BROWSER_SUPPORT.md)).
