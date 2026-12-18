@@ -43,7 +43,7 @@ test('circles, interests, prompts, activities, reputation and advanced matching'
 
   // Mira creates an open circle; Kai finds it, joins and posts in the private feed.
   await mira.goto('/circles');
-  await expect(mira.getByRole('heading', { name: 'Circles' })).toBeVisible();
+  await expect(mira.getByRole('heading', { name: 'Circles', exact: true })).toBeVisible();
   await mira.getByTestId('circle-create-toggle').click();
   await mira.locator('#circle-name').fill('Weekend Creators');
   await mira.locator('#circle-description').fill('A small circle for weekend projects.');
