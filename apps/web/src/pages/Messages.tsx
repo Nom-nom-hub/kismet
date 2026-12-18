@@ -94,10 +94,17 @@ export function Messages() {
     () => conversationsQuery.data?.conversations ?? [],
     [conversationsQuery.data],
   );
-  const selected = useMemo(
+  const selectedFromList = useMemo(
     () => conversations.find((item) => item.id === selectedId) ?? null,
     [conversations, selectedId],
   );
+  const lastSelectedRef = useRef<(typeof conversations)[number] | null>(null);
+  useEffect(() => {
+    if (selectedFromList) lastSelectedRef.current = selectedFromList;
+  }, [selectedFromList]);
+  const selected =
+    selectedFromList ??
+    (selectedId && lastSelectedRef.current?.id === selectedId ? lastSelectedRef.current : null);
 
   const threadQuery = useQuery({
     queryKey: ['messages', selectedId],
