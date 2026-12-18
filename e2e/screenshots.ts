@@ -31,6 +31,19 @@ async function newContext(browser: Browser, viewport: { width: number; height: n
   });
 }
 
+function watch(page: Page): void {
+  page.on('pageerror', (error) => console.warn('[pageerror]', error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.warn('[console]', message.text().slice(0, 300));
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 400) console.warn('[http]', response.status(), response.url());
+  });
+  page.on('requestfailed', (request) =>
+    console.warn('[requestfailed]', request.url(), request.failure()?.errorText),
+  );
+}
+
 async function shot(page: Page, viewportName: string, name: string): Promise<void> {
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.evaluate(() => document.fonts.ready);
@@ -53,6 +66,7 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
 
   // Register + verify email (a real account is created; the dev inbox shows the link).
   const registerPage = await context.newPage();
+  watch(registerPage);
   await registerPage.goto('/register');
   await registerPage.locator('#register-email').fill(email);
   await registerPage.locator('#register-username').fill(`elena_marsh_${suffix}`);
@@ -74,6 +88,7 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
 
   // Login form, filled with the demo account.
   const loginPage = await context.newPage();
+  watch(loginPage);
   await loginPage.goto('/login');
   await loginPage.locator('#login-email').fill(DEMO_EMAIL);
   await loginPage.locator('#login-password').fill(DEMO_PASSWORD);
@@ -82,6 +97,7 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
 
   // Forgot password -> dev reset link -> reset password form.
   const forgotPage = await context.newPage();
+  watch(forgotPage);
   await forgotPage.goto('/forgot-password');
   await forgotPage.locator('#forgot-email').fill(DEMO_EMAIL);
   await shot(forgotPage, viewportName, 'forgot-password');
@@ -99,6 +115,7 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
 
   // First sign-in for the new account: onboarding.
   const onboardingPage = await context.newPage();
+  watch(onboardingPage);
   if (verifyHref) await onboardingPage.goto(verifyHref);
   await onboardingPage.getByRole('heading', { name: 'Email verified' }).waitFor();
   await login(onboardingPage, email, password);
@@ -121,9 +138,28 @@ async function captureGuestScreens(context: BrowserContext, viewportName: string
 
 async function captureMemberScreens(context: BrowserContext, viewportName: string) {
   const page = await context.newPage();
+  watch(page);
   await login(page, DEMO_EMAIL, DEMO_PASSWORD);
-  await page.waitForURL(/\/$/);
-  await page.getByRole('heading', { name: /Welcome, Mira/ }).waitFor();
+  await page.waitForURL(/\/(onboarding)?$/);
+  console.info('[screenshots] after login:', page.url());
+
+  // Seeded demo members have a profile but have not confirmed onboarding yet.
+  if (/\/onboarding$/.test(page.url())) {
+    await page.getByText('Finish your profile').waitFor();
+    await page.getByRole('button', { name: 'Finish setup' }).click();
+    await page.waitForURL(/\/u\/mira$/);
+  }
+  await page.goto('/');
+  await page
+    .getByRole('heading', { name: /Welcome, Mira/ })
+    .waitFor()
+    .catch(async (error) => {
+      console.warn(
+        '[screenshots] home text:',
+        (await page.locator('body').innerText()).slice(0, 400),
+      );
+      throw error;
+    });
   await shot(page, viewportName, 'home');
 
   await page.goto('/u/mira');
