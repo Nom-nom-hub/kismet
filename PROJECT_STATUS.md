@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.9.0 · **Phase 9 — Advanced product layer: implemented locally; push, CI and screenshots pending at the time of writing**
+Last updated: 2026-12-18 · Version 0.9.0 · **Phase 9 — Advanced product layer: implemented, tested and pushed to `main`; CI green; screenshots captured**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -14,14 +14,25 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 ## Phase 9 verification snapshot (2026-12-18)
 
 - Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
-  `npm run lint`, `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
-  Focused Phase 9 tests: `apps/api/src/__tests__/advanced.test.ts` (10 API integration tests on
-  embedded PostgreSQL), `packages/matchmaking/src/__tests__/advanced.test.ts` (6 tests),
+  `npm run lint` (0 errors, 11 existing warnings), `npm run typecheck`, `npm run test`
+  (319 tests across all workspaces), `npm run build`. Focused Phase 9 tests:
+  `apps/api/src/__tests__/advanced.test.ts` (10 API integration tests on embedded
+  PostgreSQL), `packages/matchmaking/src/__tests__/advanced.test.ts` (6 tests),
   `packages/validation/src/__tests__/advanced.test.ts` (3 tests), web
   `apps/web/src/__tests__/advanced.test.tsx` (2 tests), database tests (56 tables).
-- Pending at the time of writing: push of the Phase 9 tree to `main`, GitHub Actions CI
-  (including the new `e2e/advanced-flow.spec.ts`), and the Phase 9 screenshot workflow.
-  This snapshot is updated after those complete.
+- Phase 9 code pushed to `main` at `cc6cdefb3e3cf51c87ae92fa9471e594d18999ff`.
+  GitHub Actions CI run `50303153047` on `main` at `2814761123bd8a9beb497301ffa5f9ae2fb01dba`
+  passed both jobs: format/lint/typecheck/test/build (319 tests) and the Playwright e2e job
+  (13 tests, including `e2e/advanced-flow.spec.ts`: circles create/join/feed, interest
+  discovery, shared-interest signal, prompts and preferences, daily prompt on Home,
+  activity favorite and language exchange, reputation breakdown and positive feedback,
+  advanced matching opt-in persistence).
+- Screenshots: GitHub Actions run `50301499780` (`Phase 9 screenshots`) ran
+  `npm run screenshots:phase9` and committed 16 PNGs (eight screens at phone 390×844 and
+  laptop 1440×900) plus the README into `docs/screenshots/phase-9/` at commit
+  `274cdd253488d747c2928dfe855807f18396ac63`. Temporary sync/screenshot workflows were
+  removed after use; `ci.yml` is the only workflow kept on `main`. The final docs commit
+  with this status update is checked by CI on `main`.
 - Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit/TURN/SMTP/age
   provider (unchanged). Phase 9 adds no external services and spends nothing.
 
@@ -33,43 +44,45 @@ with loading/empty/error states and phone/laptop layouts, unit + API tests, and
 `e2e/advanced-flow.spec.ts`. See `docs/adr/0018-advanced-product-layer.md` and
 `docs/REPUTATION.md` for the exact rules and weights.
 
-- **Circles** — **State**: **Implemented + API tested; browser flow pending CI**. Member-created
+- **Circles** — **State**: **Implemented + API tested + browser flow on CI**. Member-created
   small groups with bounded size (`max_members` 3–25), join rules `open` / `request` /
   `invite`, owner/moderator/member roles, members-only discussion feed with posts and
   replies, linked rooms/events (`rooms.circle_id`, `events.circle_id`), `discoverable` and
   closed privacy controls, block enforcement, reporting through the existing safety report
   boundary. Members can leave; owners close the circle or remove members; owners/moderators
   answer join requests and invite members. UI at `/circles` and `/circles/:id`.
-- **Interest discovery** — **State**: **Implemented + API tested; browser flow pending CI**.
+- **Interest discovery** — **State**: **Implemented + API tested + browser flow on CI**.
   Interests already on profiles and rooms, plus browse/search with counts, people/rooms/
   circles per interest, suggestions by shared interests, and `sharedInterests` mutual signals
   on public profiles for signed-in viewers. UI at `/interests` and on `/u/:username`.
-- **Reputation / trust signals** — **State**: **Implemented + API tested; browser flow pending
+- **Reputation / trust signals** — **State**: **Implemented + API tested + browser flow on
   CI**. Positive-only, idempotent ledger with transparent breakdown and documented rules:
   completed good conversations (+2, ≥60s), positive post-call feedback (+2), good standing
   periods (+1 per 30 days, max 12), helpful reports (+2 only when moderation acts). No rule
   subtracts points; no followers/likes/popularity; neutral feedback awards nothing; badges
   derive only from positive events. UI at `/reputation` with positive feedback on completed
   matches.
-- **Conversation challenges / icebreakers** — **State**: **Implemented + API tested; browser
-  flow pending CI**. Seeded call, room and daily prompt decks, deterministic daily discovery
+- **Conversation challenges / icebreakers** — **State**: **Implemented + API tested + browser
+  flow on CI**. Seeded call, room and daily prompt decks, deterministic daily discovery
   prompt on Home (`/prompts/daily`), prompt panel in 1:1 calls and rooms, opt-in conversation
   preferences (topics + depth) that filter prompt depth. UI at `/prompts`, Home, room detail
   and call overlay.
-- **Community activities** — **State**: **Implemented + API tested; browser flow pending CI**.
+- **Community activities** — **State**: **Implemented + API tested + browser flow on CI**.
   Seeded group activities, themed rooms, events and language exchange; deterministic daily
   discovery, favorites, and opt-in language exchange preference (native/learning languages).
   UI at `/activities`.
-- **Advanced matching** — **State**: **Implemented + unit + API tested; end-to-end pairing
-  with two opted-in members not browser-tested**. Opt-in preference
+- **Advanced matching** — **State**: **Implemented + unit + API tested; opt-in preference
+  browser-tested on CI; end-to-end pairing of two opted-in members verified by API test
+  (not by a two-browser call)**. Opt-in preference
   (`PUT /api/v1/me/matching/advanced`); both members must opt in. Weights:
   `compatibility 0.6 + reputation 0.2 + sharedInterests 0.2`, reputation normalised by
   `min(1, points/20)`. Ranking reorders only the oldest 10 compatible candidates, keeping
   FIFO fairness, recently-met avoidance, blocks and restrictions intact. Pure helpers in
   `@kismet/matchmaking`; toggle on `/match`.
-- **Screenshots** — **State**: **Script implemented; capture pending CI**.
-  `npm run screenshots:phase9` (`e2e/screenshots-phase9.ts`) captures eight screens at
-  phone 390×844 and laptop 1440×900 into `docs/screenshots/phase-9/`; README is included.
+- **Screenshots** — **State**: **Captured on CI**.
+  `npm run screenshots:phase9` (`e2e/screenshots-phase9.ts`) captured eight screens at
+  phone 390×844 and laptop 1440×900 (16 PNGs) into `docs/screenshots/phase-9/`; README is
+  included.
 
 ## Phase 8 verification snapshot (2026-12-18)
 
@@ -528,8 +541,9 @@ readiness) remains planned. See [ROADMAP.md](ROADMAP.md).
   sweep and per-user limits live in one API process; a multi-replica deployment would need
   shared timers/limits.
 - **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; **not yet run** for Phase 6 (GitHub integration unavailable before
-  push; expected 10 tests).
+  runs in the CI `e2e` job; Phase 9 CI run `50303153047` passed all 13 Playwright tests
+  including `e2e/advanced-flow.spec.ts`. Two opted-in members being paired through the
+  advanced-matching path is covered by the API integration test, not by a two-browser call.
 - **Group video media was not exercised against a real LiveKit server.** Token minting,
   grants, secret isolation and the honest unconfigured state are tested; the real
   `livekit-client` connection, device switching and LiveKit admin API calls are implemented
