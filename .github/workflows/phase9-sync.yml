@@ -14,7 +14,10 @@ jobs:
 
       - name: Apply payload
         run: |
-          cat .phase9-sync/chunk-* | base64 -d | xz -d | tar -xf - -C .
+          cat .phase9-sync/chunk-* | tr -d '[:space:]' > .phase9-sync/payload.b85
+          echo "15227b18cfaa9392bdc8385c22f12b589880a43a6e97a2326e233c417b7f22d3  .phase9-sync/payload.b85" | sha256sum -c -
+          python3 -c "import base64,pathlib; pathlib.Path('.phase9-sync/payload.xz').write_bytes(base64.b85decode(pathlib.Path('.phase9-sync/payload.b85').read_bytes()))"
+          xz -d -c .phase9-sync/payload.xz | tar -xf - -C .
           rm -rf .phase9-sync .github/workflows/phase9-sync.yml
 
       - name: Commit and push
