@@ -140,26 +140,20 @@ async function captureMemberScreens(context: BrowserContext, viewportName: strin
   const page = await context.newPage();
   watch(page);
   await login(page, DEMO_EMAIL, DEMO_PASSWORD);
-  await page.waitForURL(/\/(onboarding)?$/);
+  await page.waitForURL(/\/$/);
   console.info('[screenshots] after login:', page.url());
 
-  // Seeded demo members have a profile but have not confirmed onboarding yet.
-  if (/\/onboarding$/.test(page.url())) {
-    await page.getByText('Finish your profile').waitFor();
+  // Seeded demo members have a profile but have not confirmed onboarding yet. When that is
+  // the case the app shows the onboarding form in place, so confirm it once before Home.
+  const homeHeading = page.getByRole('heading', { name: /Welcome, Mira/ });
+  const onboardingForm = page.getByText('Finish your profile');
+  await homeHeading.or(onboardingForm).first().waitFor();
+  if (await onboardingForm.isVisible()) {
     await page.getByRole('button', { name: 'Finish setup' }).click();
     await page.waitForURL(/\/u\/mira$/);
+    await page.goto('/');
   }
-  await page.goto('/');
-  await page
-    .getByRole('heading', { name: /Welcome, Mira/ })
-    .waitFor()
-    .catch(async (error) => {
-      console.warn(
-        '[screenshots] home text:',
-        (await page.locator('body').innerText()).slice(0, 400),
-      );
-      throw error;
-    });
+  await homeHeading.waitFor();
   await shot(page, viewportName, 'home');
 
   await page.goto('/u/mira');
