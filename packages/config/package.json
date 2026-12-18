@@ -1,0 +1,19 @@
+{
+  "name": "@kismet/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed environment configuration loaders for Kismet apps.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

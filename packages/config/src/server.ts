@@ -1,0 +1,161 @@
+import { z } from 'zod';
+
+/**
+ * Server configuration loader. Reads environment variables once, validates them,
+ * and fails fast with a readable error that names variables but never echoes values.
+ */
+const csvOfUrls = (label: string, fallback = '') =>
+  z
+    .string()
+    .optional()
+    .transform((value) =>
+      (value ?? fallback)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+    .superRefine((values, ctx) => {
+      for (const value of values) {
+        if (value === '*') continue;
+        try {
+          const url = new URL(value);
+          if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('protocol');
+        } catch {
+          ctx.addIssue({ code: 'custom', message: `${label} entries must be http(s) URLs or "*"` });
+        }
+      }
+    });
+
+const csvOfStrings = z
+  .string()
+  .optional()
+  .transform((value) =>
+    (value ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+
+const booleanFromString = (fallback: boolean) =>
+  z
+    .enum(['true', 'false', '1', '0', 'yes', 'no'])
+    .optional()
+    .transform((value) =>
+      value === undefined ? fallback : value === 'true' || value === '1' || value === 'yes',
+    );
+
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => (value && value.trim() !== '' ? value.trim() : undefined));
+
+const baseServerConfigSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_HOST: z.string().min(1).default('0.0.0.0'),
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  APP_VERSION: z.string().min(1).max(64).default('0.0.0'),
+
+  DATABASE_URL: z
+    .string()
+    .min(1, 'DATABASE_URL is required')
+    .refine((value) => /^postgres(ql)?:\/\//.test(value), 'DATABASE_URL must be a postgres:// URL'),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+  DB_CONNECTION_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(5000),
+  DB_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600000).default(30000),
+
+  REDIS_URL: optionalString.refine(
+    (value) => value === undefined || /^rediss?:\/\//.test(value),
+    'REDIS_URL must be a redis:// or rediss:// URL',
+  ),
+
+  CORS_ORIGINS: csvOfUrls('CORS_ORIGINS', 'http://localhost:3000,http://localhost:3001'),
+  TRUST_PROXY: booleanFromString(false),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100000).default(300),
+  RATE_LIMIT_WINDOW: z.string().min(2).max(32).default('1 minute'),
+  SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
+
+  /** Key for HMAC-hashing IP addresses before they reach logs or audit rows. */
+  IP_HASH_SECRET: optionalString,
+
+  STUN_URLS: csvOfStrings,
+  TURN_URLS: csvOfStrings,
+  TURN_STATIC_AUTH_SECRET: optionalString,
+  TURN_CREDENTIAL_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(3600),
+  ICE_TRANSPORT_POLICY: z.enum(['all', 'relay']).default('all'),
+
+  LIVEKIT_ENABLED: booleanFromString(false),
+  LIVEKIT_URL: optionalString,
+  LIVEKIT_API_KEY: optionalString,
+  LIVEKIT_API_SECRET: optionalString,
+
+  AGE_ASSURANCE_PROVIDER: z.enum(['none']).default('none'),
+});
+
+export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ctx) => {
+  if (config.NODE_ENV === 'production' && !config.IP_HASH_SECRET) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['IP_HASH_SECRET'],
+      message: 'IP_HASH_SECRET is required in production',
+    });
+  }
+  if (config.CORS_ORIGINS.includes('*') && config.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['CORS_ORIGINS'],
+      message: 'Wildcard CORS_ORIGINS is not allowed in production',
+    });
+  }
+  if (config.TURN_URLS.length > 0) {
+    if (!config.TURN_STATIC_AUTH_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TURN_STATIC_AUTH_SECRET'],
+        message: 'TURN_STATIC_AUTH_SECRET is required when TURN_URLS is set',
+      });
+    } else if (config.TURN_STATIC_AUTH_SECRET.length < 16) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TURN_STATIC_AUTH_SECRET'],
+        message: 'TURN_STATIC_AUTH_SECRET must be at least 16 characters',
+      });
+    }
+  }
+  if (config.LIVEKIT_ENABLED) {
+    for (const key of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'] as const) {
+      if (!config[key]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} is required when LIVEKIT_ENABLED=true`,
+        });
+      }
+    }
+  }
+});
+
+export type ServerConfig = z.infer<typeof serverConfigSchema>;
+
+export class ConfigError extends Error {
+  readonly issues: string[];
+
+  constructor(issues: string[]) {
+    super(`Invalid configuration:\n${issues.map((issue) => `  - ${issue}`).join('\n')}`);
+    this.name = 'ConfigError';
+    this.issues = issues;
+  }
+}
+
+/** Formats issues as `ENV_VAR: message`. Values are never included. */
+export function formatConfigIssues(error: z.ZodError): string[] {
+  return error.issues.map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`);
+}
+
+export function loadServerConfig(
+  env: Record<string, string | undefined> = process.env,
+): ServerConfig {
+  const parsed = serverConfigSchema.safeParse(env);
+  if (!parsed.success) throw new ConfigError(formatConfigIssues(parsed.error));
+  return parsed.data;
+}
