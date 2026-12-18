@@ -143,15 +143,18 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Playwright (`npm run test:e2e`, auth flow + two-context call flow + two-context
   matchmaking flow) — **Result**: NOT runnable in the build sandbox (Chromium fails to launch:
   missing `libglib2.0.so.0` and other system libraries, no root). Executed in the CI `e2e`
-  job; Phase 4 outcome recorded below after the CI run.
+  job; Phase 4 CI run `50237669055` (run 96) passed all 7 Playwright tests (3 auth, 3 call,
+  1 two-context matchmaking flow).
 - `npm run screenshots` — **Result**: run on the CI runner; 26 PNGs committed (see above)
 - Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — no Docker in the
   build environment
 - Relayed call through real coturn — **Result**: **NOT RUN** — no TURN server; needs a machine
   with Docker or a TURN server
-- GitHub Actions CI — **Result**: Phase 4 CI run pending on this commit; the Phase 3 baseline
-  was green (run `50229869449`, run 87: 214 tests + 6 Playwright tests). Phase 4 run details
-  are added after the run.
+- GitHub Actions CI — **Result**: green — Phase 4 run `50237669055` (run 96) on commit
+  `afe5977c1d998c5eb62104e492e5d40ace1ff3c0`: both jobs passed (`check`: format, lint,
+  typecheck, 249 tests, build; `e2e`: 7 Playwright tests including the two-context matchmaking
+  flow). The Phase 3 baseline was green (run `50229869449`, run 87: 214 tests + 6 Playwright
+  tests).
 
 ## Phase 2 summary (still valid)
 
