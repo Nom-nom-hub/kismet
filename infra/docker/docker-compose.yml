@@ -1,0 +1,230 @@
+# Kismet local development stack.
+#
+#   cp .env.example .env
+#   docker compose --env-file .env -f infra/docker/docker-compose.yml up --build
+#
+# Then open:
+#   http://localhost:8080          member app behind the edge proxy (API same-origin)
+#   http://localhost:8080/admin/   admin console
+#   http://localhost:3000          web directly     (API proxied to the api service)
+#   http://localhost:3001/admin/   admin directly
+#   http://localhost:4000/healthz  API directly
+#
+# Optional SFU (Phase 6): add `--profile livekit`.
+# Optional production-like TLS for coturn: mount certificates into the coturn service.
+# No paid services are required for local development.
+
+name: ${COMPOSE_PROJECT_NAME:-kismet}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kismet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kismet_local_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-kismet}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [kismet]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'no', '--save', '']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [kismet]
+
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    command:
+      - '-n'
+      - '--log-file=stdout'
+      - '--lt-cred-mech'
+      - '--use-auth-secret'
+      - '--static-auth-secret=${TURN_STATIC_AUTH_SECRET:-change_me_local_turn_secret}'
+      - '--realm=${TURN_REALM:-kismet.local}'
+      - '--fingerprint'
+      - '--no-cli'
+      - '--no-tlsv1'
+      - '--no-tlsv1_1'
+      - '--min-port=${TURN_MIN_PORT:-49160}'
+      - '--max-port=${TURN_MAX_PORT:-49200}'
+      - '--listening-port=${TURN_PORT:-3478}'
+    ports:
+      - '${TURN_PORT:-3478}:3478/udp'
+      - '${TURN_PORT:-3478}:3478/tcp'
+      - '${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:49160-49200/udp'
+    healthcheck:
+      test: ['CMD-SHELL', 'turnutils_stunclient -p 3478 127.0.0.1 >/dev/null 2>&1 || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [kismet]
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: 'no'
+    command: ['node', 'apps/api/dist/migrate-cli.js']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:-postgresql://kismet:kismet_local_dev_password@postgres:5432/kismet}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:-local-dev-only-ip-hash-secret}
+      MIGRATIONS_FOLDER: /app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [kismet]
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://kismet:kismet_local_dev_password@postgres:5432/kismet}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:8080}
+      TRUST_PROXY: 'true'
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
+      RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-1 minute}
+      IP_HASH_SECRET: ${IP_HASH_SECRET:-local-dev-only-ip-hash-secret}
+      STUN_URLS: ${STUN_URLS:-stun:localhost:3478}
+      TURN_URLS: ${TURN_URLS:-turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp}
+      TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:-change_me_local_turn_secret}
+      ICE_TRANSPORT_POLICY: ${ICE_TRANSPORT_POLICY:-all}
+      LIVEKIT_ENABLED: ${LIVEKIT_ENABLED:-false}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecret_change_me_at_least_32_chars}
+    ports:
+      - '${API_PORT:-4000}:4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks: [kismet]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_API_URL: ''
+        VITE_WS_URL: /socket.io
+        VITE_APP_VERSION: ${APP_VERSION:-0.1.0}
+    restart: unless-stopped
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:3000/']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks: [kismet]
+
+  admin:
+    build:
+      context: ../..
+      dockerfile: infra/docker/admin.Dockerfile
+      args:
+        VITE_API_URL: ''
+        VITE_WS_URL: /socket.io
+        VITE_APP_VERSION: ${APP_VERSION:-0.1.0}
+    restart: unless-stopped
+    ports:
+      - '${ADMIN_PORT:-3001}:3001'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:3001/admin/']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks: [kismet]
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '${PROXY_PORT:-8080}:8080'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+      admin:
+        condition: service_started
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/healthz']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [kismet]
+
+  # Optional SFU for group rooms (Phase 6). Enable with: --profile livekit
+  livekit:
+    image: livekit/livekit-server:latest
+    profiles: ['livekit']
+    restart: unless-stopped
+    command: ['--dev', '--bind', '0.0.0.0']
+    environment:
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-devsecret_change_me_at_least_32_chars}'
+    ports:
+      - '${LIVEKIT_PORT:-7880}:7880'
+      - '${LIVEKIT_RTC_TCP_PORT:-7881}:7881'
+      - '${LIVEKIT_RTC_UDP_PORT:-7882}:7882/udp'
+    networks: [kismet]
+
+volumes:
+  pgdata:
+
+networks:
+  kismet:
+    driver: bridge

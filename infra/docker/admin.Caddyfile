@@ -1,0 +1,23 @@
+# Serves the admin console under /admin/ and proxies API calls to the api service.
+:3001 {
+	encode zstd gzip
+	root * /srv
+
+	@api path /api/* /healthz /readyz
+	handle @api {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		try_files {path} /admin/index.html
+		file_server
+	}
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		X-Robots-Tag "noindex, nofollow"
+	}
+}
