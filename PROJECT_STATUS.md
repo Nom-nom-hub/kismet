@@ -1,139 +1,136 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.1.0 · **Phase 1 — Foundation: complete**
+Last updated: 2026-12-18 · Version 0.2.0 · **Phase 2 — Identity and profiles: complete**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
 built · **Blocked** = waiting on external input · **Requires external configuration** = code
 boundary exists but needs credentials/services to function.
 
-Nothing below is marked tested unless the test was run in the Phase 1 verification session.
+Nothing below is marked tested unless the test was run in the Phase 2 verification session.
 
-## Phase 1 summary
+## Phase 2 summary
 
-| Area                                                                                                       | State                                     | Notes                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Brand identity (mark, wordmark, favicon, icons, palette, type, tone)                                       | **Implemented + Tested (assets render)**  | `brand/`, `brand/BRAND.md`, favicon + PNG icons in both apps; mark viewed as rendered PNG                |
-| Monorepo (npm workspaces, 3 apps, 12 packages)                                                             | **Implemented + Tested**                  | typecheck, lint, format:check, tests and builds pass                                                     |
-| Design system `@kismet/ui` ("Nocturne")                                                                    | **Implemented + Tested**                  | 20+ components, 32 component tests; visually checked on `/` and `/styleguide`                            |
-| Public site (landing) + style guide page                                                                   | **Implemented + Tested**                  | renders real components; calls live `/api/v1/health`; 4 web tests; screenshots reviewed                  |
-| Database schema (33 tables, 28 enums, FKs, checks, indexes)                                                | **Implemented + Tested**                  | migration applied to real PostgreSQL 19 (embedded) in tests; 11 DB tests                                 |
-| Seed script                                                                                                | **Implemented + Tested**                  | idempotent; verified via CLI and tests                                                                   |
-| Migrations (generate / apply / verify)                                                                     | **Implemented + Tested**                  | `db:generate`, `db:migrate`, `db:verify`; container `migrate` bundle tested locally against embedded PG  |
-| Core API bootstrap (Fastify, health, logs, security headers, CORS, rate limit, error envelope, validation) | **Implemented + Tested**                  | 13 API tests + live `curl` checks on source and bundled production server                                |
-| Socket.IO transport attached                                                                               | **Implemented + Tested (handshake only)** | polling handshake verified with `curl`; **no events or auth yet** (Phase 3)                              |
-| Docker Compose stack + Dockerfiles + Caddy                                                                 | **Implemented, NOT run**                  | Docker is not available in the build environment; images, networking, Caddy and coturn were not executed |
-| Admin app                                                                                                  | **Partial (scaffold)**                    | separate Vite app, honest "planned" shell, live API health badge; no sign-in (Phase 8)                   |
-| Documentation + ADRs (0001–0007)                                                                           | **Implemented**                           | review for accuracy welcome                                                                              |
-| CI workflow (GitHub Actions)                                                                               | **Implemented, NOT run**                  | `.github/workflows/ci.yml`; will run on push to GitHub                                                   |
+| Area                                                                                                                                                       | State                                                        | Notes                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Accounts: register (18+ gate, consent record), verify email, login, logout, change/reset password                                                          | **Implemented + Tested**                                     | Argon2id; generic login/reset responses; single-use hashed verification (24 h) and reset (60 min) tokens; audit entries                                                                                                                                                                    |
+| Sessions: opaque PostgreSQL sessions, hashed tokens, HttpOnly/SameSite/Secure cookie, expiry + idle timeout, rotation on login, list/revoke one/revoke all | **Implemented + Tested**                                     | Devices labelled from User-Agent; `kismet_csrf` double-submit cookie; idle timeout revokes with reason `idle_timeout`                                                                                                                                                                      |
+| CSRF + Origin validation + auth rate limits                                                                                                                | **Implemented + Tested**                                     | Strict `Origin` on every mutating `/api/v1` call; `x-csrf-token` = cookie on authenticated mutations; per-route limits on register/verify/resend/login/forgot/reset                                                                                                                        |
+| Account restrictions wired to auth                                                                                                                         | **Implemented + Tested**                                     | Active suspension/ban rows or suspended/deactivated status block sign-in and revoke existing sessions immediately                                                                                                                                                                          |
+| Email adapter                                                                                                                                              | **Implemented + Tested (console transport)**                 | `console` logs the message, keeps a dev inbox, returns `delivered: false`; `devLink` shown only outside production with console transport. **SMTP transport implemented but not exercised against a real provider** (no SMTP server available). Production requires `EMAIL_TRANSPORT=smtp` |
+| Profiles, interests, languages, social links, avatar upload                                                                                                | **Implemented + Tested**                                     | Seeded interest catalogue; local-disk avatar adapter with sharp validation + 512×512 WebP re-encode; old avatar removed                                                                                                                                                                    |
+| Privacy and preferences                                                                                                                                    | **Implemented + Tested**                                     | Visibility `public`/`members`/`friends`/`private`, blocks hide profiles, `onlineStatus` hidden when disabled; dm/friend-request/room-invite policies persisted                                                                                                                             |
+| Public profile API + page                                                                                                                                  | **Implemented + Tested**                                     | Allowlisted projection: no email, DOB, preferences, role or status; 404 for non-visible                                                                                                                                                                                                    |
+| Account deletion (soft-delete + anonymise) and JSON data export                                                                                            | **Implemented + Tested**                                     | Password + `DELETE` confirmation; sessions/tokens revoked; export has no password or token hashes                                                                                                                                                                                          |
+| WebSocket handshake authentication                                                                                                                         | **Implemented + Tested**                                     | Session-cookie handshake; unauthenticated sockets rejected (`unauthorized`); `hello` + `presence:ping` only, no product events                                                                                                                                                             |
+| Passkeys (WebAuthn)                                                                                                                                        | **Planned**                                                  | `webauthn_credentials` table exists from Phase 1; **no endpoints or UI were built and nothing is faked**                                                                                                                                                                                   |
+| Member web app (auth pages, onboarding, settings, public profile)                                                                                          | **Implemented + Tested + Browser-verified (hosted)**         | Register, login, verify-email, forgot/reset password, onboarding, settings (account, profile, privacy, sessions, data), public profile, member home, route protection, logout; Nocturne design; mobile + desktop layout verified by screenshots                                            |
+| Browser E2E test (`e2e/auth-flow.spec.ts`)                                                                                                                 | **Implemented; NOT executed in this sandbox**                | Full stack boots (`e2e/stack.ts`), but the sandbox Chromium is missing system libraries (`libglib-2.0.so.0`) and there is no root to install them. The same flow was executed in the hosted cloud browser against the running stack and passed (see below)                                 |
+| Local self-contained stack (`npm run stack:local`)                                                                                                         | **Implemented + Tested**                                     | Embedded PostgreSQL 19 (migrated + seeded) + API :4000 (console email) + web :3000; used for browser verification                                                                                                                                                                          |
+| Migrations                                                                                                                                                 | **Implemented + Tested**                                     | `0000_initial_schema` + `0001_identity_consent` applied to real embedded PostgreSQL in tests                                                                                                                                                                                               |
+| CI workflow                                                                                                                                                | **Implemented; green run to be confirmed on the final push** | Switched back to `npm ci` now that `package-lock.json` is on `main`; earlier red runs were caused by the missing lockfile                                                                                                                                                                  |
+| Docker Compose stack + Dockerfiles + Caddy                                                                                                                 | **Implemented, NOT run**                                     | Still no Docker/container runtime in the build environment; `docker-compose.yml` is parsed and linted with a YAML tool only; `docker compose config` was not run                                                                                                                           |
 
-## Verification snapshot (commands actually run, 2026-12-18)
+## Verification snapshot (2026-12-18)
 
-| Command                                                                         | Result                                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run format:check`                                                          | passed (exit 0) — "All matched files use Prettier code style!"                                                                                                                                                                 |
-| `npm run lint`                                                                  | passed (exit 0) — ESLint 10, 0 errors, 0 warnings                                                                                                                                                                              |
-| `npm run typecheck`                                                             | passed for all 15 workspaces (exit 0)                                                                                                                                                                                          |
-| `npm run test`                                                                  | passed (exit 0): 15 workspaces, 19 test files, 158 tests — shared 7, moderation 5, messaging 8, auth 14, security 8, realtime 6, webrtc 7, matchmaking 8, config 11, validation 22, database 11, ui 32, api 13, web 4, admin 2 |
-| `npm run build`                                                                 | passed (exit 0) — web and admin (Vite) and api (tsup) built                                                                                                                                                                    |
-| `npm run db:migrate` / `db:seed` / `db:verify` (against embedded PostgreSQL 19) | 33 tables, 1 migration, seed summary users 3, interests 16, messages 3                                                                                                                                                         |
-| Live API `curl` (source tsx server and bundled `dist/server.js`)                | `/healthz` 200, `/readyz` 200, `/api/v1/health?verbose=true` database ok / redis skipped, invalid query 400 envelope, unknown route 404 envelope, CORS allow/deny, Socket.IO handshake, HSTS in production mode                |
-| Docker Compose `up`                                                             | **NOT RUN** — Docker unavailable in build environment                                                                                                                                                                          |
+| Check                                                           | Result                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run format:check`                                          | see hand-off report (run after all edits)                                                                                                                                                                                                                                                                                                                                  |
+| `npm run lint`                                                  | see hand-off report                                                                                                                                                                                                                                                                                                                                                        |
+| `npm run typecheck`                                             | see hand-off report                                                                                                                                                                                                                                                                                                                                                        |
+| `npm run test`                                                  | API: 3 files / 32 tests passed (health 8, error helpers 5, identity 19); Web: 2 files / 12 tests passed; plus the existing package suites                                                                                                                                                                                                                                  |
+| `npm run build`                                                 | see hand-off report (web + admin Vite, api tsup)                                                                                                                                                                                                                                                                                                                           |
+| `npm run stack:local`                                           | embedded PG 19 migrated + seeded; API `/healthz` 200; web 200; same-origin `/api/v1/interests` returned the seeded catalogue                                                                                                                                                                                                                                               |
+| Hosted-browser flow (`preview_playwright` on the running stack) | passed: register → dev verification link shown honestly → verify email → login → onboarding (bio, Film, English) → public profile → edit bio → save → updated bio on profile → logout → protected route redirects to login → second login lands on Home → Sessions shows "This device" → Privacy/Account/Data pages load → logout → wrong password shows the generic error |
+| Committed Playwright E2E (`npm run test:e2e`)                   | **NOT RUN here**: stack started, browser launch failed (`libglib-2.0.so.0` missing, no root). Run it where Playwright browser dependencies are installed.                                                                                                                                                                                                                  |
+| Docker Compose `up` / `docker compose config`                   | **NOT RUN** — Docker unavailable; `docker-compose.yml` parsed/linted with a YAML parser only                                                                                                                                                                                                                                                                               |
+| GitHub Actions CI                                               | Observed on push; final conclusion reported in the hand-off message                                                                                                                                                                                                                                                                                                        |
 
-The exact final numbers and results are in the hand-off report and in [CHANGELOG.md](CHANGELOG.md).
+Exact final numbers and the CI run conclusion are in the hand-off report and in
+[CHANGELOG.md](CHANGELOG.md).
 
-## Phase 1 detail
+## Phase 2 detail
 
-### Brand — Implemented + Tested (visual)
+### Backend (`apps/api`, `packages/*`)
 
-- "The Crossing" mark: K formed by an ivory stem and two arms (Ember + Tide) meeting at a spark.
-- Assets: `brand/logo-mark.svg`, `brand/favicon.svg`, `brand/logo-wordmark.svg`,
-  `brand/logo-wordmark-on-light.svg`, PNG exports (`logo-mark-192/512/1024.png`), app icons in
-  `apps/web/public` and `apps/admin/public` (16/32/48 favicons, apple-touch, 192/512).
-- Tokens: Ink, Cream, Ember, Tide, Iris, semantic colors; Fraunces + Instrument Sans +
-  JetBrains Mono (self-hosted via Fontsource); motion, radius, shadow tokens.
-- **Not done**: `og-image.png` social card (meta tags exist without image); PNG wordmark with
-  outlined text (the SVG wordmark uses live text).
+- Routes: `/api/v1/auth/*` (register, verify-email, resend-verification, login, logout,
+  forgot-password, reset-password, change-password, csrf), `/api/v1/me` (GET, DELETE),
+  `/api/v1/me/profile`, `/api/v1/me/privacy`, `/api/v1/me/avatar` (POST/DELETE),
+  `/api/v1/me/sessions` (GET), `/api/v1/me/sessions/:id` (DELETE),
+  `/api/v1/me/sessions/revoke-all`, `/api/v1/me/export`, `/api/v1/interests`,
+  `/api/v1/profiles/:username`, `/api/v1/files/avatars/:filename`, `/api/v1/dev/inbox`
+  (dev only). Full contract in [API.md](API.md).
+- Services: `auth-service`, `profile-service`, `account-service`, `email` (adapter), `storage`
+  (local-disk avatar adapter), `audit` (append-only audit rows), `plugins/auth` (cookies,
+  Origin check, `requireAuth`, `requireCsrf`).
+- Schema: `0001_identity_consent` adds consent/age-policy columns on `users`; all other
+  identity/profile/session/restriction tables existed from Phase 1.
+- Config additions: `APP_PUBLIC_URL`, `COOKIE_DOMAIN`, `SESSION_TTL_DAYS`,
+  `SESSION_IDLE_TIMEOUT_MINUTES`, `EMAIL_TRANSPORT`, `EMAIL_FROM`, `EMAIL_SMTP_URL`,
+  `UPLOAD_DIR`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`. See `.env.example`.
+- New dependencies: `@fastify/cookie`, `@fastify/multipart`, `nodemailer` (+ types), `sharp`
+  (API runtime), `@playwright/test` (root dev dependency).
+- **Not implemented**: passkeys/WebAuthn, email change, 2FA, session cleanup job, Redis-backed
+  auth rate limits/lockout, account recovery when email is lost.
 
-### Packages — what is real in Phase 1
+### Frontend (`apps/web`)
 
-| Package               | Implemented now                                                                                                                                                                                                                                    | Tested   | Still planned                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------- |
-| `@kismet/shared`      | Brand constants, error codes, envelopes, limits, pagination, health types                                                                                                                                                                          | Yes (7)  | DTO types per phase                     |
-| `@kismet/config`      | Server + client config loading with Zod, production hardening                                                                                                                                                                                      | Yes (11) | New keys per phase                      |
-| `@kismet/validation`  | Username, display name, bio, email, password, uuid, pagination, health query, report draft                                                                                                                                                         | Yes (22) | Per-feature schemas                     |
-| `@kismet/auth`        | Argon2id hash/verify/rehash, password policy, session tokens + constant-time compare                                                                                                                                                               | Yes (14) | All auth flows (Phase 2)                |
-| `@kismet/security`    | Permissions-Policy, CORS allowlist, HMAC IP hash, log redaction                                                                                                                                                                                    | Yes (8)  | CSRF, abuse detection helpers           |
-| `@kismet/realtime`    | Envelope validation, channel builders                                                                                                                                                                                                              | Yes (6)  | Gateway wiring (Phase 3)                |
-| `@kismet/webrtc`      | ICE servers builder, coturn HMAC credentials, relay policy, media constraints                                                                                                                                                                      | Yes (7)  | Peer lifecycle (Phase 3)                |
-| `@kismet/matchmaking` | Compatibility scoring, region rule, queue keys                                                                                                                                                                                                     | Yes (8)  | Queue engine (Phase 4)                  |
-| `@kismet/messaging`   | Message normalization, direct conversation key                                                                                                                                                                                                     | Yes (8)  | Delivery, receipts, reactions (Phase 5) |
-| `@kismet/moderation`  | Report categories, priorities, restriction taxonomy                                                                                                                                                                                                | Yes (5)  | Cases, actions, appeals (Phase 7)       |
-| `@kismet/database`    | 33-table schema, migration, seed, pool/health, migrator, embedded test helper                                                                                                                                                                      | Yes (11) | Data access for each phase              |
-| `@kismet/ui`          | Tokens/fonts + Button, Input, Textarea, Select, Field, Badge, PresenceDot, Avatar, Panel, Dialog, Menu, Toast, NavBar, ProfileCard, VideoTile, ChatPanel/Composer/Message, Spinner, Skeleton, Loading/Empty/Error states, KismetLogo/Mark/Wordmark | Yes (32) | More components as screens need them    |
-
-### API — Implemented + Tested
-
-- `GET /healthz`, `GET /readyz`, `GET /api/v1/health[?verbose=true]`.
-- Structured JSON logs (pino) with redaction of cookies, auth headers, tokens, emails, DOB.
-- Security headers (helmet + Permissions-Policy + HSTS in production), CORS exact allowlist,
-  in-memory rate limiting (global), 256 KB body limit, UUID request ids.
-- Error envelope for validation, 404, 4xx, 5xx and rate limits; internal 5xx messages hidden.
-- Graceful shutdown on SIGINT/SIGTERM; optional Redis client with failure-safe health check.
-- **Not implemented (by design)**: auth, sessions, CSRF, product routes, Socket.IO events,
-  Redis-backed rate limiting, metrics endpoint, OpenTelemetry/error-tracking integration.
+- Routes: `/` (landing for guests, member Home when signed in), `/register`, `/login`,
+  `/verify-email`, `/forgot-password`, `/reset-password`, `/onboarding`,
+  `/settings/{account,profile,privacy,sessions,data}`, `/u/:username`, `/styleguide`, 404.
+- `AuthProvider` (TanStack Query `GET /api/v1/me`), `RequireAuth`, `RequireOnboarded`,
+  `AppShell` (nav, avatar, logout), `PublicLayout` (public profile / style guide).
+- Dev mode never claims an email was sent: the UI labels the returned link as "Local
+  development mode: no email was sent."
+- **Not implemented**: passkey UI, notifications UI, discovery/search (later phases).
 
 ### Database — Implemented + Tested
 
-- 33 tables / 28 enums / 114 constraints. See [DATABASE.md](DATABASE.md) for the full list.
-- Real PostgreSQL 19 integration tests cover migrations, seed idempotency, unique/FK/check
-  constraints, canonical friendship uniqueness, direct-key invariant, message length, cascade
-  deletes + `SET NULL` message senders, health check success/failure.
-- **Retention jobs** (expired tokens, sessions, notifications, audit retention) are planned
-  (Phase 10 ops job); no triggers enforce audit append-only in the DB yet.
+- 33 tables / 28 enums / 114 constraints from `0000_initial_schema` plus 4 columns from
+  `0001_identity_consent`. See [DATABASE.md](DATABASE.md).
+- `@kismet/database/seed` is exported for tests and the local stack.
 
-### Local infrastructure — Implemented, NOT run
+### Docker / Compose
 
-- `infra/docker/docker-compose.yml`: postgres, redis, coturn, migrate, api, web, admin, proxy,
-  optional `livekit` profile; health checks on every long-running service.
-- Dockerfiles: `api.Dockerfile`, `web.Dockerfile`, `admin.Dockerfile`; Caddy configs for edge,
-  web and admin.
-- Verified locally: API bundle builds, migrates and serves; web/admin build. **Not verified**:
-  Compose YAML syntax (no YAML parser available), image builds, container networking, Caddy
-  configs, coturn, LiveKit (Docker absent from the build VM). Run
-  `docker compose ... up --build` before relying on it.
+- API Dockerfile copies `package-lock.json` and uses `npm ci`. Compose YAML is parsed and
+  linted with a YAML tool, but images, networking, Caddy, coturn and LiveKit have **not**
+  been executed in this environment.
 
-## Phase 2–10 — Planned
+## Phase 3–10 — Planned
 
-All product functionality beyond the foundation is planned. See [ROADMAP.md](ROADMAP.md). The
-database schema, package boundaries and UI primitives are ready for it.
+All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 3 (authenticated
+realtime gateway + WebRTC signaling) is next; the Socket.IO handshake authentication it needs
+already exists.
 
 ## Blocked / requires external configuration
 
-| Item                                                                | What is needed                                          | Blocking phase   |
-| ------------------------------------------------------------------- | ------------------------------------------------------- | ---------------- |
-| Transactional email (verification, password reset, security alerts) | Provider choice + API key/SMTP + verified sender domain | Phase 2          |
-| Production domain + TLS                                             | Domain name(s) and DNS access                           | Phase 2 / deploy |
-| Custom domain email / DKIM                                          | DNS records                                             | Phase 2          |
-| Age assurance provider                                              | Provider choice + contract/API key + jurisdictions      | Phase 7          |
-| Push notifications (optional)                                       | VAPID keys                                              | Phase 5+         |
-| TURN production host                                                | Public IP/host + TLS certs + strong secret              | Phase 3 / deploy |
-| LiveKit production (Cloud or self-hosted)                           | Hosted credentials or server + TURN                     | Phase 6          |
-| Object storage for avatars/covers                                   | S3-compatible bucket or local-disk policy               | Phase 2 / 6      |
-| Error tracking / metrics backend                                    | Sentry/OTel endpoint (hooks not implemented yet)        | Phase 10         |
-| GitHub Actions execution                                            | Push to GitHub, then observe first workflow run         | n/a              |
+| Item                                                                | What is needed                                                                                             | Blocking phase   |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------- |
+| Transactional email (verification, password reset, security alerts) | Provider choice + SMTP URL/credentials + verified sender domain (`EMAIL_SMTP_URL`, `EMAIL_TRANSPORT=smtp`) | Phase 2 launch   |
+| Production domain + TLS                                             | Domain name(s) and DNS access                                                                              | deploy           |
+| Custom domain email / DKIM                                          | DNS records                                                                                                | launch           |
+| Age assurance provider                                              | Provider choice + contract/API key + jurisdictions                                                         | Phase 7          |
+| Push notifications (optional)                                       | VAPID keys                                                                                                 | Phase 5+         |
+| TURN production host                                                | Public IP/host + TLS certs + strong secret                                                                 | Phase 3 / deploy |
+| LiveKit production (Cloud or self-hosted)                           | Hosted credentials or server + TURN                                                                        | Phase 6          |
+| Object storage for avatars/covers (optional)                        | S3-compatible bucket; local-disk adapter works now                                                         | Phase 2 / 6      |
+| Error tracking / metrics backend                                    | Sentry/OTel endpoint (hooks not implemented yet)                                                           | Phase 10         |
 
-## Known limitations / honest gaps (Phase 1)
+## Known limitations / honest gaps
 
-- **No authentication anywhere.** Every route is public health output; admin app has no login
-  and no privileged function. Do not expose beyond local development until Phase 2.
-- Socket.IO accepts unauthenticated connections but registers **no event handlers**; it can do
-  nothing yet. Phase 3 must add handshake authentication and event authorization.
-- Rate limiting is per-process in memory; multiple API replicas do not share counters yet.
-- No CSRF protection yet (no cookie-authenticated state-changing routes exist yet).
-- `og:image` social card is not generated.
-- Compose stack and Caddy/coturn/LiveKit configs have not been executed in a Docker environment.
-- `npm audit` not run as part of the checks; dependency review is planned before production.
-- `package-lock.json` (322 KB) and `brand/logo-mark-1024.png` (72 KB) exist in the local commit
-  but are not yet in the GitHub repository (upload size limit). CI and the Dockerfiles therefore
-  use `npm install --no-audit --no-fund` instead of `npm ci` until the lockfile is added.
+- **Email is not delivered without a provider.** Local default is the console transport (logs
+  - dev inbox, `delivered: false`). SMTP code exists (nodemailer) but was not tested against a
+    real SMTP server; production config refuses console transport.
+- **Passkeys are planned**, not built. Do not describe them as available.
+- **Browser E2E spec was not executed in the build sandbox** (missing Chromium system
+  libraries, no root). It is runnable with `npm run test:e2e` once Playwright dependencies are
+  installed; the same flow was verified in the hosted browser.
+- Docker/Compose, Caddy, coturn and LiveKit configs have not been executed in a Docker
+  environment; `docker compose config` was not run.
+- Rate limiting and login throttling are per-process in memory; no lockout backoff or shared
+  counters across replicas yet. No scheduled cleanup of expired sessions/tokens yet.
+- Web app CSP is configured on the API/proxy configs only; web builds do not ship a CSP meta
+  tag.
+- `npm audit` is not part of the checks; dependency review is planned before production.
+- Adult-only gate is self-declared date of birth plus recorded policy acceptance; it is not
+  proof of age (provider boundary is Phase 7).
