@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Kismet API — Fastify HTTP server + Socket.IO gateway.",
+  "description": "Kismet API \u2014 Fastify HTTP server + Socket.IO gateway.",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
@@ -19,6 +19,8 @@
     "@fastify/rate-limit": "^11.3.0",
     "@kismet/config": "*",
     "@kismet/database": "*",
+    "@kismet/messaging": "*",
+    "@kismet/moderation": "*",
     "@kismet/realtime": "*",
     "@kismet/security": "*",
     "@kismet/shared": "*",

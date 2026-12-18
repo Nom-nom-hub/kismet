@@ -242,14 +242,14 @@ match), `RATE_LIMITED` (event rate or daily skip limit), `UNAUTHENTICATED` (sess
 
 ## Planned route map (by phase)
 
-| Phase         | Routes                                                                                                                                                                                                                            |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 Passkeys    | `POST /api/v1/auth/passkeys/register/options`, `/register/verify`, `/login/options`, `/login/verify` (WebAuthn; schema table `webauthn_credentials` exists — **not implemented, Planned**)                                        |
-| 4 Matchmaking | **Implemented via Socket.IO events only** (`matchmaking:*`; no REST routes) — see [WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md) and [docs/MATCHMAKING.md](docs/MATCHMAKING.md)                                                       |
-| 5 Social      | `GET/POST /api/v1/friends/*`, `GET/POST /api/v1/conversations/*/messages`, `GET /api/v1/discovery/*`, `GET /api/v1/notifications`, `POST /api/v1/notifications/read`                                                              |
-| 6 Rooms       | `GET/POST /api/v1/rooms`, `GET/PATCH /api/v1/rooms/:id`, `POST /api/v1/rooms/:id/join`, `/invite`, `/members`, `/bans`, `POST /api/v1/rooms/:id/token` (SFU token), `GET/POST /api/v1/communities/*`, `GET/POST /api/v1/events/*` |
-| 7 Safety      | `POST /api/v1/reports`, `POST /api/v1/blocks`, `DELETE /api/v1/blocks/:userId`, `POST /api/v1/appeals`                                                                                                                            |
-| 8 Admin       | `POST /api/v1/admin/auth/login`, `GET /api/v1/admin/reports`, `/cases`, `/users`, `/audit-logs`, `/health` (admin-authenticated, RBAC)                                                                                            |
+| Phase         | Routes                                                                                                                                                                                                                                              |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 Passkeys    | `POST /api/v1/auth/passkeys/register/options`, `/register/verify`, `/login/options`, `/login/verify` (WebAuthn; schema table `webauthn_credentials` exists — **not implemented, Planned**)                                                          |
+| 4 Matchmaking | **Implemented via Socket.IO events only** (`matchmaking:*`; no REST routes) — see [WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md) and [docs/MATCHMAKING.md](docs/MATCHMAKING.md)                                                                         |
+| 5 Social      | **Implemented**: `/api/v1/friends/*`, `/api/v1/blocks`, `/api/v1/conversations/*`, `/api/v1/messages/*`, `/api/v1/discover/*`, `/api/v1/recently-met`, `/api/v1/notifications/*`, `PATCH /api/v1/me/notifications` (see Social layer section above) |
+| 6 Rooms       | `GET/POST /api/v1/rooms`, `GET/PATCH /api/v1/rooms/:id`, `POST /api/v1/rooms/:id/join`, `/invite`, `/members`, `/bans`, `POST /api/v1/rooms/:id/token` (SFU token), `GET/POST /api/v1/communities/*`, `GET/POST /api/v1/events/*`                   |
+| 7 Safety      | `POST /api/v1/reports`, `POST /api/v1/blocks`, `DELETE /api/v1/blocks/:userId`, `POST /api/v1/appeals`                                                                                                                                              |
+| 8 Admin       | `POST /api/v1/admin/auth/login`, `GET /api/v1/admin/reports`, `/cases`, `/users`, `/audit-logs`, `/health` (admin-authenticated, RBAC)                                                                                                              |
 
 Request/response schemas live in `@kismet/validation` and shared DTO types in `@kismet/shared`.
 
@@ -257,3 +257,78 @@ Request/response schemas live in `@kismet/validation` and shared DTO types in `@
 
 `/api/v1` is the only version. Breaking changes require `/api/v2` or an explicit deprecation
 window documented in this file and `CHANGELOG.md`.
+
+## Social layer (Phase 5)
+
+All routes below require a signed-in member session (`kismet_session` cookie). State-changing
+requests also require the `kismet_csrf` double-submit header and an allowed `Origin`. List
+queries use cursor pagination (`limit`, `cursor`) and include `nextCursor` when more rows
+exist. Errors use the shared envelope. Blocked pairs get `404` on profile, friend-request and
+discovery surfaces, and `403` on messaging/invite actions.
+
+### Friends, blocks and suggestions
+
+| Method   | Path                                   | Notes                                                                                                                        |
+| -------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/v1/friends`                      | `{ friends, incoming, outgoing, onlineCount }`; presence from `last_active_at` when `show_online_status` is on               |
+| `POST`   | `/api/v1/friends/requests`             | Body `{ username }`; enforces target `friendRequestPolicy` (`everyone`, `mutual_friends`, `nobody`) and blocks               |
+| `POST`   | `/api/v1/friends/requests/:id/accept`  | Addressee only; creates a `friend_accepted` notification                                                                     |
+| `POST`   | `/api/v1/friends/requests/:id/decline` | Addressee only                                                                                                               |
+| `DELETE` | `/api/v1/friends/requests/:id`         | Requester cancels a pending request                                                                                          |
+| `DELETE` | `/api/v1/friends/:userId`              | Remove an accepted friendship                                                                                                |
+| `GET`    | `/api/v1/friends/suggestions`          | Shared interests, language, country/timezone and recently met; respects discoverability, visibility, blocks and restrictions |
+| `GET`    | `/api/v1/friends/status/:userId`       | `{ status, blocked, isFriend, pendingRequestId }`                                                                            |
+| `GET`    | `/api/v1/friends/:userId/mutual`       | Mutual friends where visibility allows (private profiles omitted)                                                            |
+| `GET`    | `/api/v1/blocks`                       | Caller's block list                                                                                                          |
+| `POST`   | `/api/v1/blocks`                       | Body `{ userId, reason? }`; removes existing friendship rows both ways                                                       |
+| `DELETE` | `/api/v1/blocks/:userId`               | Unblock                                                                                                                      |
+
+Blocks are one-directional rows enforced both ways for contact: requests, messages,
+discovery, suggestions, profiles, invites and matchmaking treat either direction as blocked.
+
+### Direct messages
+
+| Method   | Path                                    | Notes                                                                                                                                            |
+| -------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/v1/conversations`                 | Cursor list with peer summary, last message preview, unread count, mute state                                                                    |
+| `POST`   | `/api/v1/conversations`                 | Body `{ username }`; one direct conversation per pair (`direct_key`); enforces blocks, restrictions and recipient `dmPolicy` (default `friends`) |
+| `GET`    | `/api/v1/conversations/:id`             | Participant only, otherwise `403`                                                                                                                |
+| `GET`    | `/api/v1/conversations/:id/messages`    | Cursor pagination, oldest-to-newest page, reactions, `readByPeer`; soft-deleted messages return `deleted: true` and `body: ""`                   |
+| `POST`   | `/api/v1/conversations/:id/messages`    | Body `{ body, clientId? }`; normalized, max 2000 code points, per-user send rate limit, returns message with echoed `clientId`                   |
+| `POST`   | `/api/v1/conversations/:id/read`        | Body `{ messageId? }`; advances caller's `last_read_at` and emits `message:read`                                                                 |
+| `POST`   | `/api/v1/conversations/:id/block`       | Blocks the peer and stops further messages                                                                                                       |
+| `POST`   | `/api/v1/messages/:id/reactions`        | Body `{ emoji }`; idempotent add                                                                                                                 |
+| `DELETE` | `/api/v1/messages/:id/reactions/:emoji` | Remove caller's reaction                                                                                                                         |
+| `DELETE` | `/api/v1/messages/:id`                  | Sender only; soft delete (`deleted_at`, body replaced with `[deleted]`)                                                                          |
+| `POST`   | `/api/v1/messages/:id/report`           | Body `{ category, description? }`; stores a `reports` row with `context_type = message` (content is not logged)                                  |
+
+### Discovery
+
+| Method | Path                      | Notes                                                                                                                                                                                                                                                                                                                     |
+| ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/v1/discover/people` | Query `q`, `interest` (slug), `language`, `country` (2-letter), `timezone`, `online=true`, `limit`, `cursor`; excludes self, non-discoverable members, `allowDiscovery=false`, private profiles, blocks and restricted accounts; returns only public/member-safe fields (never email, links, city, DOB or exact location) |
+| `GET`  | `/api/v1/discover/meta`   | Interest categories, trending interests with real member counts, and honest discoverable/online totals                                                                                                                                                                                                                    |
+
+### Recently met
+
+| Method   | Path                                  | Notes                                                                                                            |
+| -------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/v1/recently-met`                | Entries recorded when a matchmaking call is accepted; hides peers with `showRecentlyMet=false` and blocked pairs |
+| `DELETE` | `/api/v1/recently-met`                | Clear caller's entries only                                                                                      |
+| `DELETE` | `/api/v1/recently-met/:userId`        | Remove one caller-side entry                                                                                     |
+| `POST`   | `/api/v1/recently-met/:userId/invite` | Sends a `matchmaking_reconnect` notification (respects blocks and `notifyReconnects`, deduplicated while unread) |
+
+### Notifications
+
+| Method  | Path                                 | Notes                                                                                                                                                                                                |
+| ------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/api/v1/notifications`              | Cursor history with `unreadCount`; `data` carries ids only (never message bodies)                                                                                                                    |
+| `GET`   | `/api/v1/notifications/unread-count` | `{ count }`                                                                                                                                                                                          |
+| `POST`  | `/api/v1/notifications/:id/read`     | Owner only                                                                                                                                                                                           |
+| `POST`  | `/api/v1/notifications/read-all`     | Marks all unread as read                                                                                                                                                                             |
+| `PATCH` | `/api/v1/me/notifications`           | Categories: `notifyFriendRequests`, `notifyMessages`, `notifyReconnects`, `notifySecurity`, `notifyModeration`, `notifyRoomInvites`, `notifyEventReminders`; enforced when a notification is created |
+
+Notification types created today: `friend_request`, `friend_accepted`, `message` (one unread
+notice per conversation, coalesced), `matchmaking_reconnect`, and `security` (password change,
+password reset, all sessions revoked). Browser push is not built; only in-app history and
+Socket.IO live push are active.

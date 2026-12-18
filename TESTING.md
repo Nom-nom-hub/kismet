@@ -194,3 +194,28 @@ chromium` downloaded the browser, but launching it failed with
 - Do not mock the database when a real embedded PostgreSQL can prove the behaviour. Do not
   stub an external service and call it verified.
 - Prefer accessible queries (`getByRole`, `getByLabelText`) over test ids.
+
+## Phase 5 social layer tests
+
+- `apps/api/src/__tests__/social.test.ts` (15 tests) runs the real API against embedded
+  PostgreSQL and seeds, covering: friend state machine (request/accept/decline/cancel/remove
+  plus duplicate/self validation), friend request and DM policy defaults/enforcement, block
+  enforcement across profiles, requests, lists, discovery, suggestions and conversations,
+  suggestions with privacy/blocks, mutual-friend privacy, messaging participant authorization
+  (non-participant rejected on read/send/read-receipt/reaction/delete/report), cursor
+  pagination, unread counts, read receipts, reactions, soft delete, reports, message
+  normalization/limits/XSS-safe text, notification creation/coalescing/preferences/read-all
+  and security notifications, discovery filters (search, interest, language, country,
+  timezone, online, pagination) and privacy-leak assertions, discovery restrictions and
+  trending/meta stats, recently met recording via a real accepted call over Socket.IO,
+  recently-met privacy hide/clear/reconnect invite/block, and Socket.IO delivery tests
+  (message delivery to participants only, typing ephemeral with no row growth, read receipt
+  relay, notification push, invalid payload rejection, blocked and non-participant rejection).
+- `e2e/social-flow.spec.ts` uses two browser contexts on CI: discovery search finds a member,
+  friend request/accept, real-time DM delivery without refresh, unread badges (conversation
+  and navigation) and clearing, read receipt, and blocking from a conversation stopping
+  further messages.
+- Screenshots for Phase 5 are captured by `npm run screenshots` into
+  `docs/screenshots/phase-5/` at phone (390×844) and laptop (1440×900) sizes on CI.
+- Run focused locally: `npx vitest run apps/api/src/__tests__/social.test.ts` and
+  `npm run test --workspace=@kismet/database`.

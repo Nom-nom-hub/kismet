@@ -1,21 +1,78 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
+import type { ConversationListResponse } from '@kismet/shared';
 import { Avatar, Badge, Button, NavBar } from '@kismet/ui';
 import { useAuth } from '../lib/auth';
-import { assetUrl } from '../lib/api';
+import { apiRequest, assetUrl } from '../lib/api';
+import { useSocialEvents } from '../lib/social';
 import { SiteFooter } from './SiteFooter';
 
-/** Shell for signed-in members: top navigation, profile shortcut and logout. */
+/** Shell for signed-in members: top navigation, badges, profile shortcut and logout. */
 export function AppShell({ children }: { children: ReactNode }) {
   const { me, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const path = location.pathname;
+
+  const notificationsQuery = useQuery({
+    queryKey: ['notifications-unread'],
+    queryFn: () => apiRequest<{ count: number }>('/api/v1/notifications/unread-count'),
+    enabled: Boolean(me),
+    refetchInterval: 60_000,
+  });
+  const conversationsQuery = useQuery({
+    queryKey: ['conversations'],
+    queryFn: () => apiRequest<ConversationListResponse>('/api/v1/conversations?limit=100'),
+    enabled: Boolean(me),
+    refetchInterval: 60_000,
+  });
+
+  useSocialEvents((event) => {
+    if (
+      event === 'notification:new' ||
+      event === 'message:new' ||
+      event === 'message:read' ||
+      event === 'message:deleted'
+    ) {
+      void queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      if (event === 'notification:new') {
+        void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      }
+    }
+  });
+
+  const unreadMessages = (conversationsQuery.data?.conversations ?? []).reduce(
+    (sum, item) => sum + item.unreadCount,
+    0,
+  );
+  const unreadNotifications = notificationsQuery.data?.count ?? 0;
 
   const links = [
     { label: 'Home', href: '/', active: path === '/' },
     { label: 'Match', href: '/match', active: path === '/match' },
+    { label: 'Discover', href: '/discover', active: path === '/discover' },
+    { label: 'Friends', href: '/friends', active: path === '/friends' },
+    {
+      label: 'Messages',
+      href: '/messages',
+      active: path === '/messages',
+      badge: unreadMessages > 0 ? (unreadMessages > 99 ? '99+' : unreadMessages) : undefined,
+    },
+    {
+      label: 'Notifications',
+      href: '/notifications',
+      active: path === '/notifications',
+      badge:
+        unreadNotifications > 0
+          ? unreadNotifications > 99
+            ? '99+'
+            : unreadNotifications
+          : undefined,
+    },
     {
       label: 'My profile',
       href: me ? `/u/${me.user.username}` : '/',

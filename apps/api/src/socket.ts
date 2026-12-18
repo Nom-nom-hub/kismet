@@ -15,6 +15,10 @@ import {
   createMatchmakingService,
   type MatchmakingOptions,
 } from './services/matchmaking-service.js';
+import type { MessagingService } from './services/messaging-service.js';
+import type { SocialService } from './services/social-service.js';
+import type { RealtimeBus } from './realtime-bus.js';
+import { attachSocialRealtime } from './social-socket.js';
 
 function parseCookies(header: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
@@ -46,6 +50,15 @@ export interface SocketGatewayDeps {
     options?: MatchmakingOptions;
     sweepIntervalMs?: number;
     limits?: { eventsPerWindow: number; eventsWindowMs: number };
+  };
+  hub: RealtimeBus;
+  socialService: SocialService;
+  messagingService: MessagingService;
+  messagingLimits?: {
+    eventsPerWindow: number;
+    eventsWindowMs: number;
+    sendsPerWindow: number;
+    sendsWindowMs: number;
   };
 }
 
@@ -95,6 +108,7 @@ export function createSocketGateway(
     }
   });
 
+  deps.hub.attach(io);
   let matchmaking: MatchmakingController | null = null;
   const signaling = attachCallSignaling(io, {
     log: app.log,
@@ -105,6 +119,9 @@ export function createSocketGateway(
       ...deps.signaling,
       onCallEnded: async (call) => {
         await matchmaking?.handleCallEnded(call);
+      },
+      onCallAccepted: async (call) => {
+        await deps.socialService.recordCallConnected(call);
       },
     },
   });
@@ -138,6 +155,13 @@ export function createSocketGateway(
     },
   });
 
+  const socialRealtime = attachSocialRealtime(io, {
+    log: app.log,
+    authService: deps.authService,
+    messaging: deps.messagingService,
+    ...(deps.messagingLimits ? { limits: deps.messagingLimits } : {}),
+  });
+
   io.on('connection', (socket) => {
     const userId = socket.data.userId as string;
     const username = socket.data.username as string;
@@ -158,11 +182,13 @@ export function createSocketGateway(
     });
     signaling.bindSocket(socket);
     matchmaking?.bindSocket(socket);
+    socialRealtime.bindSocket(socket);
   });
 
   app.addHook('onClose', async () => {
     signaling.close();
     matchmaking?.close();
+    socialRealtime.close();
     await io.close();
   });
 

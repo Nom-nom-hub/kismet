@@ -232,3 +232,31 @@ export const MATCHMAKING_RATE_LIMITS = {
   eventsPerWindow: 30,
   eventsWindowMs: 10_000,
 } as const;
+
+/** Client -> server direct message events on the authenticated Socket.IO connection. */
+export const MESSAGE_CLIENT_EVENTS = {
+  send: 'message:send',
+  typing: 'message:typing',
+  read: 'message:read',
+} as const;
+
+/** Server -> client messaging and notification events. Only conversation participants receive them. */
+export const MESSAGE_SERVER_EVENTS = {
+  new: 'message:new',
+  reaction: 'message:reaction',
+  deleted: 'message:deleted',
+  read: 'message:read',
+  typing: 'typing',
+  notification: 'notification:new',
+} as const;
+
+export type MessageAck =
+  { ok: true; message?: unknown; lastReadAt?: string } | { ok: false; error: SignalingError };
+
+/** Per-user sliding-window limits for messaging socket events. */
+export const MESSAGING_RATE_LIMITS = {
+  eventsPerWindow: 60,
+  eventsWindowMs: 10_000,
+  sendsPerWindow: 20,
+  sendsWindowMs: 10_000,
+} as const;

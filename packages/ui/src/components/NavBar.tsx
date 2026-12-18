@@ -6,6 +6,8 @@ export interface NavLinkItem {
   label: string;
   href: string;
   active?: boolean;
+  /** Optional small count badge shown beside the label. */
+  badge?: ReactNode;
 }
 
 export interface NavBarProps {
@@ -56,6 +58,11 @@ export function NavBar({
                   )}
                 >
                   {link.label}
+                  {link.badge ? (
+                    <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ember-500/20 px-1 text-[10px] font-semibold text-ember-300">
+                      {link.badge}
+                    </span>
+                  ) : null}
                 </a>
               </li>
             ))}

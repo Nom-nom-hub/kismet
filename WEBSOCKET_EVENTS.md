@@ -200,3 +200,34 @@ socket.emit('rtc.offer', { event: 'rtc.offer', payload: { matchId, sdp } });
 - Phase 4 adds `apps/api/src/__tests__/matchmaking.test.ts` (Socket.IO join/status/matched/
   leave/timeout/skip/reconnect/block/restriction/expiry plus concurrent joins against embedded
   PostgreSQL) and `e2e/match-flow.spec.ts` (two browser contexts matched into a live call).
+
+## Phase 5 status — messaging and notification push
+
+The Phase 5 events run on the same authenticated handshake and per-user channel as signaling
+(`userChannel(userId)`). Conversation events are emitted only to the two participants' user
+channels; each client event re-checks the session, validates its payload with Zod and applies
+per-user rate limits.
+
+### Client → server
+
+| Event            | Payload                               | Ack                                                                                                                                                                        |
+| ---------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message:send`   | `{ conversationId, body, clientId? }` | `{ ok: true, message }` or `{ ok: false, error: { code, message } }`; participant, friendship/DM policy, block and restriction checks; saved in PostgreSQL before emitting |
+| `message:typing` | `{ conversationId, isTyping }`        | `{ ok: true }`; ephemeral, relays `typing` to the peer, never stored                                                                                                       |
+| `message:read`   | `{ conversationId, messageId? }`      | `{ ok: true, lastReadAt }`; advances `conversation_participants.last_read_at` and emits `message:read`                                                                     |
+
+### Server → client
+
+| Event              | Payload                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message:new`      | Message DTO (`id`, `conversationId`, `senderId`, `body`, `createdAt`, reactions, `readByPeer`, echoed `clientId`) sent to both participants |
+| `message:reaction` | `{ messageId, conversationId, reactions }`                                                                                                  |
+| `message:deleted`  | `{ messageId, conversationId, deletedAt, deleted: true }`                                                                                   |
+| `message:read`     | `{ conversationId, userId, lastReadAt, messageId }`                                                                                         |
+| `typing`           | `{ conversationId, userId, isTyping }` sent only to the other participant                                                                   |
+| `notification:new` | Notification DTO pushed when a notification is created (categories disabled by preference are never created or pushed)                      |
+
+A blocked user's `message:send`, `message:typing` and REST message writes are rejected with
+`FORBIDDEN`; non-participants are rejected on every event. Message bodies are never logged.
+See [ADR-0014](docs/adr/0014-messaging-delivery-and-receipts.md) for delivery and receipt
+semantics. Phase 5 integration tests live in `apps/api/src/__tests__/social.test.ts`.

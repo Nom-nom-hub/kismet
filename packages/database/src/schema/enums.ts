@@ -205,6 +205,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'friend_request',
   'friend_accepted',
   'message',
+  'matchmaking_reconnect',
   'room_invite',
   'event_reminder',
   'security',

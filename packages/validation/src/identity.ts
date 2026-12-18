@@ -167,6 +167,7 @@ export const updatePrivacySchema = z
     visibility: z.enum(['public', 'members', 'friends', 'private']).optional(),
     discoverable: z.boolean().optional(),
     showOnlineStatus: z.boolean().optional(),
+    showRecentlyMet: z.boolean().optional(),
     dmPolicy: z.enum(['everyone', 'friends', 'nobody']).optional(),
     friendRequestPolicy: z.enum(['everyone', 'mutual_friends', 'nobody']).optional(),
     roomInvitePolicy: z.enum(['everyone', 'mutual_friends', 'nobody']).optional(),

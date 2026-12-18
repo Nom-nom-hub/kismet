@@ -160,3 +160,29 @@ purge expired notifications and room invitations; expire temporary rooms; close 
 aggregate/anonymize old matches; retain audit logs per policy. Indexes on `expires_at` columns
 are already present to support these jobs. Also planned: database role separation (app role
 without DDL), append-only enforcement for `audit_logs` (revoke UPDATE/DELETE or trigger).
+
+### Phase 5 social layer (`0004_social_layer`)
+
+- **`profiles.show_recently_met`** (boolean, default `true`): hides a member from other
+  members' recently met lists when off.
+- **`user_preferences`**: new `notify_reconnects` boolean (default `true`); `dm_policy`
+  column default changed to `friends`, and existing `everyone` rows are updated to `friends`
+  so the Phase 5 default is friends-only (members can opt back to everyone in privacy
+  settings).
+- **`notification_type`**: added enum value `matchmaking_reconnect`.
+- **`recently_met`**: `id`, `user_id`, `other_user_id`, `match_id`, `call_id`, `met_at`;
+  foreign keys cascade/set null, unique `(user_id, match_id)` and index `(user_id, met_at)`,
+  check `user_id <> other_user_id`. Two rows are written when a matchmaking call is accepted
+  (one per member), from the `matches` row linked by `call_id`; clearing deletes only the
+  caller's rows, and hidden peers are filtered at read time.
+- **Indexes**: `friendships_pair_idx` on the canonical unordered pair for list/mutual
+  queries, `message_reactions_message_idx` for reaction loading; existing
+  `friendships_canonical_pair_unique` (partial on pending/accepted), `blocks` primary key,
+  `messages_conversation_created_idx` and `conversation_participants_user_idx` cover the
+  Phase 5 list and pagination paths.
+- **Receipts** use the existing `conversation_participants.last_read_at`; there is no
+  per-message receipt table. Read state for a message is derived as
+  `peer.last_read_at >= message.created_at`. Soft delete sets `messages.deleted_at` and
+  replaces `messages.body` with `[deleted]`; original content is not retained.
+- **Reports** reuse `reports` with `context_type = 'message'`, `context_id = message.id` and
+  a minimal `context_snapshot` of conversation/message ids only.

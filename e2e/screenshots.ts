@@ -15,7 +15,7 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1440, height: 900 },
 ] as const;
 
-const OUT_DIR = join(ROOT, 'docs/screenshots/phase-2');
+const OUT_DIR = join(ROOT, 'docs/screenshots/phase-5');
 const DEMO_EMAIL = 'mira@kismet.local';
 const DEMO_PASSWORD = 'kismet-demo-password';
 const NEW_PASSWORD = 'quiet-harbor-lantern-42';
@@ -159,6 +159,36 @@ async function captureMemberScreens(context: BrowserContext, viewportName: strin
   await page.goto('/u/mira');
   await page.getByRole('heading', { name: 'Mira Lane' }).waitFor();
   await shot(page, viewportName, 'public-profile');
+
+  // Phase 5 social screens.
+  await page.goto('/discover');
+  await page.getByRole('heading', { name: 'Discover' }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'discover');
+
+  await page.goto('/friends');
+  await page.getByRole('heading', { name: 'Friends' }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'friends');
+
+  await page.goto('/messages');
+  await page.getByRole('heading', { name: 'Messages' }).waitFor();
+  const firstConversation = page.locator('[data-testid^="conversation-"]').first();
+  if ((await firstConversation.count()) > 0) {
+    await firstConversation.click();
+    await page.getByTestId('message-thread').waitFor();
+  }
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'messages');
+
+  await page.goto('/notifications');
+  await page.getByRole('heading', { name: 'Notifications' }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'notifications');
+
+  await page.goto('/settings/notifications');
+  await page.getByRole('heading', { name: 'Notification categories' }).waitFor();
+  await shot(page, viewportName, 'settings-notifications');
 
   const settings: Array<{ path: string; name: string; readyText: string }> = [
     { path: '/settings/account', name: 'settings-account', readyText: 'Account' },

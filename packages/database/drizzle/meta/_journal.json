@@ -29,6 +29,13 @@
       "when": 1797571398133,
       "tag": "0003_matchmaking",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797650000000,
+      "tag": "0004_social_layer",
+      "breakpoints": true
     }
   ]
 }

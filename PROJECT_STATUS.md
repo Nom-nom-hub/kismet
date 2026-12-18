@@ -12,6 +12,52 @@ Nothing below is marked tested unless it was actually run. The build sandbox has
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
 
+## Phase 5 summary — social layer
+
+- Friends — **State**: **Implemented + Tested**; **Notes**: request/accept/decline/cancel/
+  remove, block/unblock, friend list with presence, incoming/outgoing requests, suggestions
+  (shared interests, language, country/timezone, recently met), mutual friends with visibility
+  filtering, friend request policies. DB constraints: canonical pair unique partial index on
+  pending/accepted, no-self checks, history rows for cancelled/declined.
+- Blocks — **State**: **Implemented + Tested**; **Notes**: one-directional rows enforced
+  both ways for contact on profile view (404), friend requests/suggestions (404), discovery
+  (excluded), conversation lists (hidden), message send over REST and Socket.IO (403),
+  recently met and reconnect invites; matchmaking already enforced blocks in Phase 4.
+- Direct messages — **State**: **Implemented + Tested**; **Notes**: one conversation per pair
+  with unique `direct_key`; `dm_policy` default `friends` enforced server-side (recipient
+  policy), participant-only authz, cursor pagination, unread counts, realtime `message:new`
+  with echoed `clientId`, read receipts via `last_read_at` plus `message:read` events,
+  ephemeral typing, reactions add/remove, sender-only soft delete (`deleted_at`, body
+  `[deleted]`), reports (`reports` row, ids only) and block from conversation. Body normalized
+  and limited to 2000 code points; per-user in-memory rate limits; no message bodies in logs;
+  React renders message text as text nodes.
+- Discovery — **State**: **Implemented + Tested**; **Notes**: search by username/display name,
+  filters interest/language/country/timezone/online, cursor pagination, excludes self, hidden
+  (`discoverable=false`, `allowDiscovery=false`), private profiles, blocks and
+  suspended/restricted accounts; returns only public/member-safe fields (tests assert no
+  email, city, social links or DOB in payload); categories/trending from real interest counts
+  and honest totals.
+- Notifications — **State**: **Implemented + Tested**; **Notes**: persisted records and
+  Socket.IO push for friend request, friend accepted, message (coalesced first unread per
+  conversation, no body stored), matchmaking reconnect invite and security events (password
+  change/reset, sessions revoked); cursor history, unread count, mark read/mark all read and
+  per-category preferences enforced when creating. Browser push is off and unbuilt.
+- Recently met — **State**: **Implemented + Tested**; **Notes**: hook on call accept records
+  two rows from the linked `matches` row; `showRecentlyMet` hides a member from others' lists;
+  clearing/removing only affects the caller; reconnect invite respects blocks and preference
+  and deduplicates while unread; Home section has add friend, invite again, block and remove
+  actions. Avoidance windows remain enforced by the Phase 4 matcher.
+- Frontend — **State**: **Implemented**; **Notes**: `/discover`, `/friends`, `/messages`
+  (responsive list/thread, realtime updates without refresh, unread badges, typing, read
+  ticks, reactions, delete, report, block, empty/loading/error states), `/notifications`,
+  `/settings/notifications`, privacy settings (`showRecentlyMet`, DM default friends),
+  profile actions (add friend/accept/message/block/mutual friends), Home recently met and
+  navigation unread badges; Nocturne tokens unchanged. Browser flow and screenshots run in
+  CI.
+- Docs — **State**: **Complete**; `docs/adr/0014-messaging-delivery-and-receipts.md`,
+  API.md, WEBSOCKET_EVENTS.md, DATABASE.md, TESTING.md, CHANGELOG.md, PROJECT_STATUS.md and
+  `docs/screenshots/phase-5/README.md`.
+
 ## Phase 4 summary — matchmaking
 
 - Queue engine and atomic pairing — **State**: **Implemented + Tested (PostgreSQL path)**;

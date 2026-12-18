@@ -30,6 +30,8 @@ export interface SignalingOptions {
   limits?: SignalingRateLimits;
   /** Called after a call row is ended (used to close the linked match record). */
   onCallEnded?: (call: CallRow) => void | Promise<void>;
+  /** Called once when a call is accepted (used to record a recently-met entry). */
+  onCallAccepted?: (call: CallRow) => void | Promise<void>;
 }
 
 export interface SignalingLogger {
@@ -369,6 +371,11 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
         const updated = await callService.acceptCall(call.id, userId);
         if (!updated) return fail(ERROR_CODES.CONFLICT, 'This call has already ended.');
         clearRingTimer(call.id);
+        try {
+          await deps.options?.onCallAccepted?.(updated);
+        } catch (error) {
+          log.warn({ err: error, callId: updated.id }, 'Call accepted hook failed');
+        }
         emitToUser(updated.callerId, CALL_SERVER_EVENTS.accepted, { callId: updated.id });
         return ok(updated.id);
       },

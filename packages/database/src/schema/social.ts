@@ -10,8 +10,10 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { calls } from './calls.js';
 import { friendshipStatusEnum } from './enums.js';
 import { users } from './identity.js';
+import { matches } from './matching.js';
 
 export const interests = pgTable(
   'interests',
@@ -75,6 +77,10 @@ export const friendships = pgTable(
       .where(sql`${t.status} in ('pending', 'accepted')`),
     index('friendships_addressee_status_idx').on(t.addresseeId, t.status),
     index('friendships_requester_status_idx').on(t.requesterId, t.status),
+    index('friendships_pair_idx').on(
+      sql`least(${t.requesterId}, ${t.addresseeId})`,
+      sql`greatest(${t.requesterId}, ${t.addresseeId})`,
+    ),
     check('friendships_no_self_request', sql`${t.requesterId} <> ${t.addresseeId}`),
   ],
 );
@@ -96,5 +102,27 @@ export const blocks = pgTable(
     index('blocks_blocked_idx').on(t.blockedId),
     check('blocks_no_self_block', sql`${t.blockerId} <> ${t.blockedId}`),
     check('blocks_reason_length', sql`${t.reason} is null or char_length(${t.reason}) <= 280`),
+  ],
+);
+
+/** One row per member and matchmaking call that connected, for the "recently met" list. */
+export const recentlyMet = pgTable(
+  'recently_met',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    otherUserId: uuid('other_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    matchId: uuid('match_id').references(() => matches.id, { onDelete: 'set null' }),
+    callId: uuid('call_id').references(() => calls.id, { onDelete: 'set null' }),
+    metAt: timestamp('met_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('recently_met_user_match_unique').on(t.userId, t.matchId),
+    index('recently_met_user_met_idx').on(t.userId, t.metAt),
+    check('recently_met_no_self', sql`${t.userId} <> ${t.otherUserId}`),
   ],
 );

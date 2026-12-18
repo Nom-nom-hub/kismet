@@ -51,6 +51,7 @@ export interface OwnProfile {
   visibility: ProfileVisibility;
   discoverable: boolean;
   showOnlineStatus: boolean;
+  showRecentlyMet: boolean;
   profileCompletedAt: string | null;
   languages: string[];
   interests: InterestOption[];
@@ -69,6 +70,7 @@ export interface OwnPreferences {
   notifyEventReminders: boolean;
   notifyModeration: boolean;
   notifySecurity: boolean;
+  notifyReconnects: boolean;
   notifyProductUpdates: boolean;
 }
 
@@ -81,6 +83,7 @@ export interface MeResponse {
 
 /** What any other member (or a guest, for public profiles) may see. No email, DOB or settings. */
 export interface PublicProfile {
+  id: string;
   username: string;
   displayName: string;
   bio: string;

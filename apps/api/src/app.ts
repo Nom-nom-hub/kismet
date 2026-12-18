@@ -20,6 +20,9 @@ import { registerFileRoutes } from './routes/files.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerMeRoutes } from './routes/me.js';
 import { registerProfileRoutes } from './routes/profiles.js';
+import { registerSocialRoutes } from './routes/social.js';
+import { registerMessagingRoutes } from './routes/messaging.js';
+import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerRtcRoutes } from './routes/rtc.js';
 import { createAccountService } from './services/account-service.js';
 import { createAuthService } from './services/auth-service.js';
@@ -28,6 +31,10 @@ import { createProfileService } from './services/profile-service.js';
 import { createLocalAvatarStorage } from './services/storage.js';
 import { createSessionHooks } from './services/session-hooks.js';
 import { createSocketGateway } from './socket.js';
+import { createRealtimeBus } from './realtime-bus.js';
+import { createNotificationService } from './services/notification-service.js';
+import { createSocialService } from './services/social-service.js';
+import { createMessagingService } from './services/messaging-service.js';
 
 export interface BuildAppOptions {
   config: ServerConfig;
@@ -42,6 +49,16 @@ export interface BuildAppOptions {
     options?: MatchmakingOptions;
     sweepIntervalMs?: number;
     limits?: { eventsPerWindow: number; eventsWindowMs: number };
+  };
+  /** Overrides for messaging rate limits (tests only). */
+  messaging?: {
+    rateLimits?: { sendsPerWindow: number; sendsWindowMs: number };
+    socketLimits?: {
+      eventsPerWindow: number;
+      eventsWindowMs: number;
+      sendsPerWindow: number;
+      sendsWindowMs: number;
+    };
   };
 }
 
@@ -182,9 +199,19 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     log: app.log,
   };
   const sessionHooks = createSessionHooks();
-  const authService = createAuthService(ctx, sessionHooks);
+  const hub = createRealtimeBus();
+  const notificationService = createNotificationService({ db, hub });
+  const authService = createAuthService(ctx, sessionHooks, notificationService);
   const profileService = createProfileService(ctx);
   const accountService = createAccountService(ctx);
+  const socialService = createSocialService({ ctx, notifications: notificationService });
+  const messagingService = createMessagingService({
+    db,
+    hub,
+    social: socialService,
+    notifications: notificationService,
+    ...(options.messaging?.rateLimits ? { rateLimits: options.messaging.rateLimits } : {}),
+  });
 
   // --- Session cookies, origin validation, CSRF helpers ----------------------
   await registerAuthPlugin(app, { config, authService });
@@ -194,6 +221,9 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await registerAuthRoutes(app, { ctx, authService });
   await registerMeRoutes(app, { ctx, authService, profileService, accountService });
   await registerProfileRoutes(app, { ctx, profileService });
+  await registerSocialRoutes(app, { ctx, socialService });
+  await registerMessagingRoutes(app, { ctx, messagingService });
+  await registerNotificationRoutes(app, { notificationService });
   await registerFileRoutes(app, { ctx });
   await registerDevRoutes(app, { ctx });
   await registerRtcRoutes(app, { ctx });
@@ -206,6 +236,10 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     redis,
     signaling: options.signaling,
     matchmaking: options.matchmaking,
+    hub,
+    socialService,
+    messagingService,
+    ...(options.messaging?.socketLimits ? { messagingLimits: options.messaging.socketLimits } : {}),
   });
 
   await app.ready();

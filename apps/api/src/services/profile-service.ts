@@ -45,6 +45,7 @@ function toOwnProfile(
     visibility: profile.visibility,
     discoverable: profile.discoverable,
     showOnlineStatus: profile.showOnlineStatus,
+    showRecentlyMet: profile.showRecentlyMet,
     profileCompletedAt: profile.profileCompletedAt?.toISOString() ?? null,
     languages,
     interests: memberInterests,
@@ -65,6 +66,7 @@ function toOwnPreferences(prefs: PreferencesRow): OwnPreferences {
     notifyEventReminders: prefs.notifyEventReminders,
     notifyModeration: prefs.notifyModeration,
     notifySecurity: prefs.notifySecurity,
+    notifyReconnects: prefs.notifyReconnects,
     notifyProductUpdates: prefs.notifyProductUpdates,
   };
 }
@@ -228,6 +230,9 @@ export function createProfileService(ctx: AppContext) {
         if (input.showOnlineStatus !== undefined) {
           profileChanges.showOnlineStatus = input.showOnlineStatus;
         }
+        if (input.showRecentlyMet !== undefined) {
+          profileChanges.showRecentlyMet = input.showRecentlyMet;
+        }
         await tx.update(profiles).set(profileChanges).where(eq(profiles.userId, userId));
 
         const prefChanges: Partial<typeof userPreferences.$inferInsert> = { updatedAt: now };
@@ -360,6 +365,7 @@ export function createProfileService(ctx: AppContext) {
       }
 
       return {
+        id: user.id,
         username: user.username,
         displayName: profile.displayName,
         bio: profile.bio,

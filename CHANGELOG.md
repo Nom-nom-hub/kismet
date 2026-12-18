@@ -4,6 +4,59 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.5.0] — 2026-12-18 — Phase 5: Social layer
+
+### Added
+
+- Friends: request, accept, decline, cancel, remove, block/unblock, friend list with presence,
+  incoming/outgoing requests, mutual friends where privacy allows, suggestions from shared
+  interests/language/region/recently met, and friend request policies (`everyone`,
+  `mutual_friends`, `nobody`) enforced server-side.
+- Blocks enforced both ways for contact on profiles, friend requests, suggestions, discovery,
+  conversations and matchmaking; blocking from a conversation removes the friendship and
+  hides the conversation.
+- Direct messages: one conversation per pair, friends-only default (`dm_policy`, migration
+  updates existing rows), `friends`/`everyone`/`nobody` enforcement, cursor-paginated history
+  and conversation list, unread counts, realtime delivery with `clientId` reconciliation, read
+  receipts, ephemeral typing, emoji reactions, sender-only soft delete, reporting and blocking.
+  Participant-only authorization, content normalization/limits, per-user rate limits and no
+  message content in logs.
+- Discovery: search by username/display name and filters for interest, language, country,
+  timezone and online status; excludes hidden/private/blocked/restricted accounts; returns
+  only public/member-safe fields with cursor pagination; interest categories, trending
+  interests from real profile data and honest discoverable/online totals.
+- Notifications: persisted records and Socket.IO push for friend request, friend accept,
+  first-unread message (coalesced per conversation), matchmaking reconnect invite and security
+  events (password change/reset, sessions revoked); unread count, mark read, mark all read and
+  per-category preferences enforced at creation. Browser push not built.
+- Recently met: recorded on matchmaking call accept from the linked `matches` row; privacy
+  toggle to hide from other members' lists, per-member clear/remove, reconnect invites, and
+  add friend/invite again/block actions on Home.
+- Frontend Nocturne pages: `/discover`, `/friends`, `/messages` (responsive list/thread,
+  realtime updates, unread badges, typing, read ticks, reactions, delete, report, block,
+  empty/loading states), `/notifications`, `/settings/notifications`, privacy controls
+  (`showRecentlyMet`, DM default friends), profile friend/message/block/mutual actions, Home
+  recently-met section and navigation unread badges. No brand or design token changes.
+- Database migration `0004_social_layer`: `recently_met` table, `profiles.show_recently_met`,
+  `user_preferences.notify_reconnects`, `dm_policy` default `friends` + data update,
+  `notification_type` value `matchmaking_reconnect`, friendship pair and reaction indexes.
+- Tests: 15 new API integration tests in `apps/api/src/__tests__/social.test.ts` and
+  `e2e/social-flow.spec.ts` browser flow (discovery search, friendship, realtime DM, unread
+  badges, read receipt, block stops messaging).
+- Docs: API.md, WEBSOCKET_EVENTS.md, DATABASE.md, TESTING.md, PROJECT_STATUS.md,
+  `docs/adr/0014-messaging-delivery-and-receipts.md`, and Phase 5 screenshots under
+  `docs/screenshots/phase-5/` with README index.
+
+### Not verified here
+
+- Browser E2E, screenshots and Chromium ran only on GitHub Actions (no Chromium in the local
+  sandbox).
+- Browser push notifications are intentionally unbuilt (no VAPID configuration).
+- Rate limits and the realtime bus are per API process; multi-replica deployments need shared
+  counters/bus. Redis pub/sub is not used.
+- Group conversations, message editing, attachments, calls-in-chat and per-message receipts
+  are not part of Phase 5.
+
 ## [0.4.0] — 2026-12-18 — Phase 4: Matchmaking
 
 ### Added

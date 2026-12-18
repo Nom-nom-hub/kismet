@@ -38,6 +38,7 @@ import type { AppContext, RequestMeta } from '../context.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
 import type { SessionHooks } from './session-hooks.js';
+import type { NotificationService } from './notification-service.js';
 
 type UserRow = typeof users.$inferSelect;
 type SessionRow = typeof sessions.$inferSelect;
@@ -117,8 +118,19 @@ function policyError(
   );
 }
 
-export function createAuthService(ctx: AppContext, hooks?: SessionHooks) {
+export function createAuthService(
+  ctx: AppContext,
+  hooks?: SessionHooks,
+  notifier?: Pick<NotificationService, 'create'>,
+) {
   const { db, config, email } = ctx;
+  const notifySecurity = async (userId: string, event: string): Promise<void> => {
+    try {
+      await notifier?.create({ userId, type: 'security', entityType: 'security', data: { event } });
+    } catch {
+      // A notification failure must never block a security action.
+    }
+  };
   const notifyRevoked = (sessionIds: string[], reason: string) => {
     if (sessionIds.length === 0) return;
     try {
@@ -498,6 +510,7 @@ export function createAuthService(ctx: AppContext, hooks?: SessionHooks) {
         return revoked.map((row) => row.id);
       });
       notifyRevoked(revokedIds, 'password_changed');
+      await notifySecurity(auth.user.id, 'password_changed');
       await writeAudit(db, {
         actorId: auth.user.id,
         actorRole: auth.user.role,
@@ -605,6 +618,7 @@ export function createAuthService(ctx: AppContext, hooks?: SessionHooks) {
         return revoked.map((row) => row.id);
       });
       notifyRevoked(revokedIds, 'password_reset');
+      await notifySecurity(user.id, 'password_reset');
       await writeAudit(db, {
         actorId: user.id,
         actorRole: user.role,
@@ -747,6 +761,7 @@ export function createAuthService(ctx: AppContext, hooks?: SessionHooks) {
         updated.map((row) => row.id),
         'revoked_all',
       );
+      if (updated.length > 0) await notifySecurity(userId, 'sessions_revoked_all');
       await writeAudit(db, {
         actorId: userId,
         action: 'auth.sessions_revoked_all',

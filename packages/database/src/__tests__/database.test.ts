@@ -57,7 +57,7 @@ describe('migrations', () => {
       "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
     );
     const tables = result.rows.map((row) => row.table_name);
-    expect(tables).toHaveLength(36);
+    expect(tables).toHaveLength(37);
     expect(tables).toEqual(
       expect.arrayContaining([
         'users',
@@ -77,6 +77,7 @@ describe('migrations', () => {
         'message_reactions',
         'friendships',
         'blocks',
+        'recently_met',
         'reports',
         'moderation_cases',
         'moderation_actions',

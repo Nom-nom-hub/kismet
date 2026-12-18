@@ -1,15 +1,24 @@
-import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CalendarDays,
   ExternalLink,
   MapPin,
+  MessageSquare,
   Pencil,
+  ShieldBan,
   ShieldQuestion,
+  UserCheck,
+  UserPlus,
   Video,
 } from 'lucide-react';
-import type { PublicProfile as PublicProfileData } from '@kismet/shared';
+import type {
+  ConversationSummary,
+  FriendStatus,
+  PersonSummary,
+  PublicProfile as PublicProfileData,
+} from '@kismet/shared';
 import {
   Avatar,
   Badge,
@@ -19,6 +28,7 @@ import {
   LoadingState,
   Panel,
   PresenceDot,
+  useToast,
 } from '@kismet/ui';
 import { apiRequest, assetUrl, isApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -61,6 +71,7 @@ export function PublicProfile() {
   });
 
   const isNotFound = isApiError(query.error) && query.error.status === 404;
+  const isOwn = Boolean(me && query.data && me.user.username === query.data.username);
 
   return (
     <PublicLayout>
@@ -95,8 +106,9 @@ export function PublicProfile() {
         ) : (
           <ProfileView
             profile={query.data}
-            isOwnProfile={me?.user.username === query.data.username}
-            canCall={Boolean(me) && me?.user.username !== query.data.username}
+            isOwnProfile={Boolean(isOwn)}
+            canCall={Boolean(me) && !isOwn}
+            signedIn={Boolean(me)}
           />
         )}
       </div>
@@ -104,15 +116,103 @@ export function PublicProfile() {
   );
 }
 
+interface ProfileRelationship {
+  status: FriendStatus;
+  blocked: boolean;
+  isFriend: boolean;
+  pendingRequestId: string | null;
+}
+
 function ProfileView({
   profile,
   isOwnProfile,
   canCall,
+  signedIn,
 }: {
   profile: PublicProfileData;
   isOwnProfile: boolean;
   canCall: boolean;
+  signedIn: boolean;
 }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const relationshipQuery = useQuery({
+    queryKey: ['friend-status', profile.id],
+    queryFn: () => apiRequest<ProfileRelationship>(`/api/v1/friends/status/${profile.id}`),
+    enabled: signedIn && !isOwnProfile,
+    retry: false,
+  });
+  const mutualQuery = useQuery({
+    queryKey: ['mutual-friends', profile.id],
+    queryFn: () =>
+      apiRequest<{ mutualFriends: PersonSummary[] }>(`/api/v1/friends/${profile.id}/mutual`),
+    enabled: signedIn && !isOwnProfile,
+    retry: false,
+  });
+  const relationship = relationshipQuery.data;
+  const refreshRelationship = () => {
+    void queryClient.invalidateQueries({ queryKey: ['friend-status', profile.id] });
+    void queryClient.invalidateQueries({ queryKey: ['friends'] });
+    void queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+  };
+  const friendAction = useMutation({
+    mutationFn: async (kind: 'request' | 'accept' | 'block' | 'unblock') => {
+      if (kind === 'request') {
+        return apiRequest('/api/v1/friends/requests', {
+          method: 'POST',
+          body: { username: profile.username },
+        });
+      }
+      if (kind === 'accept') {
+        return apiRequest(`/api/v1/friends/requests/${relationship?.pendingRequestId}/accept`, {
+          method: 'POST',
+        });
+      }
+      if (kind === 'block') {
+        return apiRequest('/api/v1/blocks', { method: 'POST', body: { userId: profile.id } });
+      }
+      return apiRequest(`/api/v1/blocks/${profile.id}`, { method: 'DELETE' });
+    },
+    onSuccess: (_data, kind) => {
+      const labels = {
+        request: 'Friend request sent',
+        accept: 'Friend request accepted',
+        block: 'Member blocked',
+        unblock: 'Member unblocked',
+      } as const;
+      toast({ title: labels[kind], variant: 'success' });
+      refreshRelationship();
+      if (kind === 'block') {
+        void queryClient.invalidateQueries({ queryKey: ['profile', profile.username] });
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: 'Action failed',
+        description: isApiError(error) ? error.message : 'Try again.',
+        variant: 'danger',
+      });
+    },
+  });
+  const messageAction = useMutation({
+    mutationFn: () =>
+      apiRequest<ConversationSummary>('/api/v1/conversations', {
+        method: 'POST',
+        body: { username: profile.username },
+      }),
+    onSuccess: (conversation) => {
+      void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      navigate(`/messages?c=${conversation.id}`);
+    },
+    onError: (error) => {
+      toast({
+        title: 'Could not open conversation',
+        description: isApiError(error) ? error.message : 'Try again.',
+        variant: 'danger',
+      });
+    },
+  });
   const location = [profile.city, profile.countryCode].filter(Boolean).join(', ');
   const joined = memberSince(profile.memberSince);
   const { startCall, state } = useCall();
@@ -155,24 +255,68 @@ function ProfileView({
                   Edit profile
                 </Button>
               </Link>
-            ) : canCall ? (
-              <div className="sm:pb-1">
-                <Button
-                  size="sm"
-                  disabled={callBusy}
-                  onClick={() =>
-                    void startCall({
-                      username: profile.username,
-                      displayName: profile.displayName,
-                      avatarUrl: profile.avatarUrl,
-                    })
-                  }
-                  leftIcon={<Video className="size-3.5" aria-hidden="true" />}
-                >
-                  Start video call
-                </Button>
+            ) : (
+              <div className="flex flex-wrap gap-2 sm:pb-1">
+                {relationship?.status === 'friends' ? (
+                  <Button
+                    size="sm"
+                    loading={messageAction.isPending}
+                    onClick={() => messageAction.mutate()}
+                    leftIcon={<MessageSquare className="size-3.5" aria-hidden="true" />}
+                  >
+                    Message
+                  </Button>
+                ) : relationship?.status === 'pending_in' ? (
+                  <Button
+                    size="sm"
+                    leftIcon={<UserCheck className="size-3.5" aria-hidden="true" />}
+                    loading={friendAction.isPending}
+                    onClick={() => friendAction.mutate('accept')}
+                  >
+                    Accept friend request
+                  </Button>
+                ) : relationship?.status === 'pending_out' ? (
+                  <Badge tone="neutral">Friend request sent</Badge>
+                ) : relationship?.status === 'none' ? (
+                  <Button
+                    size="sm"
+                    leftIcon={<UserPlus className="size-3.5" aria-hidden="true" />}
+                    loading={friendAction.isPending}
+                    onClick={() => friendAction.mutate('request')}
+                  >
+                    Add friend
+                  </Button>
+                ) : null}
+                {canCall ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={callBusy}
+                    onClick={() =>
+                      void startCall({
+                        username: profile.username,
+                        displayName: profile.displayName,
+                        avatarUrl: profile.avatarUrl,
+                      })
+                    }
+                    leftIcon={<Video className="size-3.5" aria-hidden="true" />}
+                  >
+                    Start video call
+                  </Button>
+                ) : null}
+                {signedIn ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={friendAction.isPending}
+                    onClick={() => friendAction.mutate('block')}
+                    leftIcon={<ShieldBan className="size-3.5" aria-hidden="true" />}
+                  >
+                    Block
+                  </Button>
+                ) : null}
               </div>
-            ) : null}
+            )}
           </div>
 
           {profile.bio ? (
@@ -237,6 +381,32 @@ function ProfileView({
         </div>
 
         <div className="space-y-6">
+          {signedIn &&
+          !isOwnProfile &&
+          mutualQuery.data &&
+          mutualQuery.data.mutualFriends.length > 0 ? (
+            <Panel className="p-5 sm:p-6">
+              <h2 className="text-lg text-cream-50">Mutual friends</h2>
+              <ul className="mt-3 space-y-2">
+                {mutualQuery.data.mutualFriends.slice(0, 6).map((person) => (
+                  <li key={person.id}>
+                    <Link
+                      to={`/u/${person.username}`}
+                      className="flex items-center gap-2 text-sm text-cream-200 hover:text-ember-300"
+                    >
+                      <Avatar
+                        name={person.displayName}
+                        src={assetUrl(person.avatarUrl)}
+                        size="xs"
+                      />
+                      {person.displayName}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+
           <Panel tone="outline" className="p-5 sm:p-6">
             <h2 className="text-lg text-cream-50">Links</h2>
             {profile.socialLinks.length > 0 ? (

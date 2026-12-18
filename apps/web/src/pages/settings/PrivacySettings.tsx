@@ -32,8 +32,8 @@ const VISIBILITY_OPTIONS: Array<{ value: ProfileVisibility; label: string; descr
   ];
 
 const DM_OPTIONS: Array<{ value: DmPolicy; label: string }> = [
-  { value: 'everyone', label: 'Everyone' },
-  { value: 'friends', label: 'Friends only' },
+  { value: 'friends', label: 'Friends only (default)' },
+  { value: 'everyone', label: 'Any signed-in member' },
   { value: 'nobody', label: 'Nobody' },
 ];
 
@@ -82,8 +82,9 @@ export function PrivacySettings() {
   );
   const [discoverable, setDiscoverable] = useState(me?.profile.discoverable ?? true);
   const [showOnlineStatus, setShowOnlineStatus] = useState(me?.profile.showOnlineStatus ?? true);
+  const [showRecentlyMet, setShowRecentlyMet] = useState(me?.profile.showRecentlyMet ?? true);
   const [allowDiscovery, setAllowDiscovery] = useState(me?.preferences.allowDiscovery ?? true);
-  const [dmPolicy, setDmPolicy] = useState<DmPolicy>(me?.preferences.dmPolicy ?? 'everyone');
+  const [dmPolicy, setDmPolicy] = useState<DmPolicy>(me?.preferences.dmPolicy ?? 'friends');
   const [friendRequestPolicy, setFriendRequestPolicy] = useState<ContactPolicy>(
     me?.preferences.friendRequestPolicy ?? 'everyone',
   );
@@ -127,6 +128,7 @@ export function PrivacySettings() {
       visibility,
       discoverable,
       showOnlineStatus,
+      showRecentlyMet,
       allowDiscovery,
       dmPolicy,
       friendRequestPolicy,
@@ -178,7 +180,17 @@ export function PrivacySettings() {
               setSaved(false);
             }}
             title="Show when I am online"
-            description="Let other members see an online indicator on your profile. Turn this off to hide your presence."
+            description="Let other members see an online indicator on your profile and in friend lists. Turn this off to hide your presence."
+          />
+          <ToggleRow
+            id="privacy-recently-met"
+            checked={showRecentlyMet}
+            onChange={(checked) => {
+              setShowRecentlyMet(checked);
+              setSaved(false);
+            }}
+            title="Show me in other members' recently met lists"
+            description="When you connect in a matchmaking call, the other person can add you to friends or invite you to reconnect. Turn this off to hide your entry from their list."
           />
         </div>
         <p className="mt-4 text-xs leading-relaxed text-cream-500">
@@ -193,8 +205,8 @@ export function PrivacySettings() {
           <h2 className="text-xl text-cream-50">Who can contact you</h2>
         </div>
         <p className="mt-1.5 text-sm text-cream-400">
-          These settings are saved now and enforced when messaging, friend requests and room invites
-          arrive in later phases.
+          These settings are enforced by the server as soon as you save them. Direct messages
+          default to friends only.
         </p>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <Select
@@ -252,7 +264,7 @@ export function PrivacySettings() {
               setSaved(false);
             }}
             title="Include me in matching and discovery"
-            description="When matching opens, you can be paired with other members. Turn this off to stay out of matching pools."
+            description="Let other members find you in Discover and include you in suggestions. Turn this off to stay out of discovery and suggestions."
           />
         </div>
       </Panel>
