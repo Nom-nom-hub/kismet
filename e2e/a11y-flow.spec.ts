@@ -8,8 +8,9 @@ const DEMO_PASSWORD = 'kismet-demo-password';
 
 test('landing: skip link is first in keyboard order and moves focus to main', async ({ page }) => {
   await page.goto('/');
-  await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to main content' });
+  await skip.waitFor();
+  await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
   await expect(skip).toBeVisible();
   await page.keyboard.press('Enter');
@@ -22,8 +23,10 @@ test('landing: skip link is first in keyboard order and moves focus to main', as
 
 test('login: labelled fields, alert on failure, landmarks and keyboard skip', async ({ page }) => {
   await page.goto('/login');
+  const skip = page.getByRole('link', { name: 'Skip to main content' });
+  await skip.waitFor();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+  await expect(skip).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
 
