@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.7.0 · **Phase 7 — Trust and safety: implemented locally; push, CI and screenshots pending at the time of writing**
+Last updated: 2026-12-18 · Version 0.7.0 · **Phase 7 — Trust and safety: implemented, pushed to `main`, CI green and screenshots captured**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -16,12 +16,18 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Local sandbox checks run and passed: `npm run format`, `npm run lint` (0 errors, 5 existing
   fast-refresh warnings), `npm run typecheck`, `npm run test` (285 tests), `npm run build`;
   focused `apps/api/src/__tests__/safety.test.ts` (7 tests on embedded PostgreSQL) passed.
-- Push to `main`, GitHub Actions CI and Phase 7 screenshot capture are done on GitHub after
-  these local checks; check the latest `ci.yml` run on `main` and `docs/screenshots/phase-7/`
-  for the recorded results. This file is updated again after CI/screenshots complete.
-- Not run here: real age-assurance provider (none configured), moderator UI (Phase 8; API is
-  tested), Chromium/Playwright locally (run on CI), and the existing Phase 6 live LiveKit,
-  Docker Compose, TURN, SMTP and multi-replica limits below still apply.
+- Pushed to `main`: Phase 7 code tree at `aa01f5721543021eddd3f91f1650118a0013d3c9`.
+  GitHub Actions CI run `50281706241` on that commit passed both jobs: format/lint/typecheck/
+  test/build (285 tests) and the Playwright e2e job (11 tests, including `e2e/safety-flow.spec.ts`).
+- Screenshots: GitHub Actions run `50282333599` (`Phase 7 screenshots`) ran `npm run screenshots`
+  and committed phone (390×844) and laptop (1440×900) PNGs plus the README into
+  `docs/screenshots/phase-7/` at commit `96e5ab2ff4c4d53112bdbd2278116e6ff4eb6cb1`.
+- Temporary sync/screenshot workflows were removed after use; `ci.yml` is the only workflow
+  kept on `main`. The final docs commit with this status update is checked by CI on `main`.
+- Not run here: real age-assurance provider (none configured; `AGE_ASSURANCE_PROVIDER=none` is
+  the honest default), moderator UI (Phase 8; API is tested), Chromium/Playwright locally (run
+  on CI), and the existing Phase 6 live LiveKit, Docker Compose, TURN, SMTP and multi-replica
+  limits below still apply.
 
 ## Phase 7 summary — trust and safety
 
