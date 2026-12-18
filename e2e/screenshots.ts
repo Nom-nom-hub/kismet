@@ -73,7 +73,7 @@ async function login(page: Page, email: string, password: string): Promise<void>
   await page.getByRole('button', { name: 'Log in' }).click();
 }
 
-async function captureGuestScreens(context: BrowserContext, viewportName: string) {
+async function captureGuestScreens(context: BrowserContext, viewportName: string, dbUrl: string) {
   const suffix = Date.now().toString(36).slice(-6);
   const email = `elena.marsh.${suffix}@example.test`;
   const password = NEW_PASSWORD;
@@ -311,6 +311,22 @@ async function captureMemberScreens(context: BrowserContext, viewportName: strin
   await page.getByTestId('appeal-submit').click();
   await page.getByTestId('appeal-submitted').waitFor();
   await shotElement(page, 'safety-appeals', viewportName, 'safety-appeal-status');
+
+  // Remove the temporary block, restriction and appeal so later member screens use seeded state.
+  const cleanup = createDatabasePool({ connectionString: dbUrl, max: 2 });
+  try {
+    await cleanup.query('delete from blocks where blocker_id = $1', [
+      '00000000-0000-4000-8000-000000000001',
+    ]);
+    await cleanup.query('delete from appeals where user_id = $1', [
+      '00000000-0000-4000-8000-000000000001',
+    ]);
+    await cleanup.query('delete from account_restrictions where user_id = $1', [
+      '00000000-0000-4000-8000-000000000001',
+    ]);
+  } finally {
+    await cleanup.end();
+  }
   await page.close();
 }
 
@@ -322,7 +338,7 @@ async function main(): Promise<void> {
     browser = await chromium.launch();
     for (const viewport of VIEWPORTS) {
       const guestContext = await newContext(browser, viewport);
-      await captureGuestScreens(guestContext, viewport.name);
+      await captureGuestScreens(guestContext, viewport.name, stack.embedded.connectionString);
       await guestContext.close();
 
       const memberContext = await newContext(browser, viewport);

@@ -453,8 +453,7 @@ export function createMessagingService(deps: MessagingServiceDeps) {
             and u.status = 'active' and u.deleted_at is null
             and not exists (
               select 1 from blocks b
-              where (b.blocker_id = ${meId}::uuid and b.blocked_id = other.user_id)
-                 or (b.blocker_id = other.user_id and b.blocked_id = ${meId}::uuid)
+              where b.blocker_id = ${meId}::uuid and b.blocked_id = other.user_id
             )
             ${cursorClause}
           order by coalesce(c.last_message_at, c.created_at) desc, c.id desc
