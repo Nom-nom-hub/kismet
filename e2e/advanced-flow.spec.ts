@@ -125,7 +125,7 @@ test('circles, interests, prompts, activities, reputation and advanced matching'
   await mira.goto('/match');
   const toggle = mira.getByTestId('advanced-matching-toggle');
   await expect(toggle).toBeEnabled();
-  if (!(await toggle.isChecked())) await toggle.check();
+  if (!(await toggle.isChecked())) await toggle.click();
   await expect(toggle).toBeChecked();
   await expect(mira.getByTestId('match-page')).toContainText('FIFO window');
   await mira.reload();
