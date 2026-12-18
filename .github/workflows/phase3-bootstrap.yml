@@ -28,20 +28,22 @@ jobs:
 
       - name: Write screenshot index
         run: |
-          {
-            echo "# Phase 2 screenshots"
-            echo
-            echo "Captured from the running local stack (embedded PostgreSQL, API on :4000, web on :3000) with `npm run screenshots` on a Linux CI runner using Playwright Chromium, dark theme, reduced motion."
-            echo "Phone viewport: 390 x 844. Laptop viewport: 1440 x 900. Full-page PNGs, one set per screen."
-            echo
-            echo "| File | Size (bytes) |"
-            echo "| --- | ---: |"
-            for f in docs/screenshots/phase-2/*.png; do echo "| [$(basename "$f")]($(basename "$f")) | $(stat -c '%s' "$f") |"; done
-            echo
-            echo "Start the app locally: `npm install` then `npm run stack:local`, open http://localhost:3000, log in with `mira@kismet.local` / `kismet-demo-password`."
-            echo
-            echo "Note: the hosted preview browser in the build session could not reach localhost, so these screenshots were captured on the CI runner against the same local stack."
-          } > docs/screenshots/phase-2/README.md
+          cat <<'HEADER' > docs/screenshots/phase-2/README.md
+          # Phase 2 screenshots
+
+          Captured from the running local stack (embedded PostgreSQL, API on :4000, web on :3000) with `npm run screenshots` on a Linux CI runner using Playwright Chromium, dark theme, reduced motion.
+          Phone viewport: 390 x 844. Laptop viewport: 1440 x 900. Full-page PNGs, one set per screen.
+
+          | File | Size (bytes) |
+          | --- | ---: |
+          HEADER
+          for f in docs/screenshots/phase-2/*.png; do echo "| [$(basename "$f")]($(basename "$f")) | $(stat -c '%s' "$f") |"; done >> docs/screenshots/phase-2/README.md
+          cat <<'FOOTER' >> docs/screenshots/phase-2/README.md
+
+          Start the app locally: `npm install` then `npm run stack:local`, open http://localhost:3000, log in with `mira@kismet.local` / `kismet-demo-password`.
+
+          Note: the hosted preview browser in the build session could not reach localhost, so these screenshots were captured on the CI runner against the same local stack.
+          FOOTER
 
       - name: Commit generated files
         run: |
