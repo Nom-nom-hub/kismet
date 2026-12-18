@@ -134,8 +134,14 @@ function CallSession({ children, userId }: { children: ReactNode; userId: string
     });
     engineRef.current = engine;
 
-    socket.on('connect', () => engine.handleSocketEvent('connect'));
-    socket.on('disconnect', () => engine.handleSocketEvent('disconnect'));
+    socket.on('connect', () => {
+      document.documentElement.dataset.signaling = 'connected';
+      engine.handleSocketEvent('connect');
+    });
+    socket.on('disconnect', () => {
+      document.documentElement.dataset.signaling = 'disconnected';
+      engine.handleSocketEvent('disconnect');
+    });
     for (const event of Object.values(CALL_SERVER_EVENTS)) {
       socket.on(event, (payload: unknown) => {
         void engine.handleServerEvent(event, payload);
@@ -148,6 +154,7 @@ function CallSession({ children, userId }: { children: ReactNode; userId: string
       navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
       socket.removeAllListeners();
       socket.disconnect();
+      delete document.documentElement.dataset.signaling;
       engine.dispose();
       if (engineRef.current === engine) engineRef.current = null;
     };

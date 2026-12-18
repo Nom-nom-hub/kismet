@@ -40,7 +40,8 @@ test('register, verify email, log in, complete onboarding, edit profile and log 
 
   // --- Onboarding (first sign-in) ------------------------------------------
   await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByRole('heading', { name: 'Finish your profile' })).toBeVisible();
+  await expect(page.getByText('Finish your profile')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Make it easy to find you' })).toBeVisible();
   await page.locator('#onboarding-bio').fill('E2E bio before editing.');
   await page
     .getByRole('group', { name: 'Interests' })

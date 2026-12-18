@@ -391,6 +391,12 @@ describe('CallEngine', () => {
     await engine.handleServerEvent('call.ended', { callId: CALL_ID, reason: 'peer_left' });
     expect(engine.getState().phase).toBe('ended');
     expect(engine.getState().endReason).toBe('peer_left');
+
+    // The other side hanging up is shown as the other person leaving the call.
+    const remote = await startConnectedCall();
+    await remote.engine.handleServerEvent('call.ended', { callId: CALL_ID, reason: 'hangup' });
+    expect(remote.engine.getState().phase).toBe('ended');
+    expect(remote.engine.getState().endReason).toBe('peer_left');
   });
 
   it('restarts ICE and renegotiates when the connection fails, then gives up after retries', async () => {

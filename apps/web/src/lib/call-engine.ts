@@ -823,7 +823,9 @@ export class CallEngine {
       case CALL_SERVER_EVENTS.ended: {
         if (!callId || callId !== this.state.callId) return;
         this.resetMedia();
-        this.dispatch({ type: 'ended', reason: payload.reason ?? 'hangup' });
+        // A remote `hangup` is the other person leaving; the local user did not end it.
+        const reason = payload.reason === 'hangup' ? 'peer_left' : (payload.reason ?? 'hangup');
+        this.dispatch({ type: 'ended', reason });
         return;
       }
       default:

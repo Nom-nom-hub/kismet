@@ -24,20 +24,16 @@ async function logIn(page: Page, email: string): Promise<void> {
   await page.locator('#login-email').fill(email);
   await page.locator('#login-password').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForURL(/\/$/);
+  await page.waitForURL(/\/(onboarding)?$/);
+  // Seeded demo members have a profile but finish onboarding on first sign-in.
+  if (new URL(page.url()).pathname === '/onboarding') {
+    await page.getByRole('button', { name: 'Finish setup' }).click();
+    await page.waitForURL(/\/u\//);
+    await page.goto('/');
+  }
   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
-  // Let the signaling socket finish its handshake before any invite is sent.
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const entry = performance
-          .getEntriesByType('resource')
-          .some((item) => item.name.includes('/socket.io/'));
-        return entry;
-      }),
-    )
-    .toBe(true);
-  await page.waitForTimeout(500);
+  // Wait until the signaling socket reports its authenticated connection.
+  await page.waitForSelector('html[data-signaling="connected"]', { state: 'attached' });
 }
 
 async function openContext(browser: Browser): Promise<BrowserContext> {
