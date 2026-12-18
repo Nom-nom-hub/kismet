@@ -5,11 +5,12 @@ Access uses **Drizzle ORM** with `pg` (node-postgres); schema is defined in Type
 migrations are plain SQL files. ADRs: [ADR-0003](docs/adr/0003-orm-drizzle.md).
 
 - Schema: `packages/database/src/schema/*.ts`
-- Migration: `packages/database/drizzle/0000_initial_schema.sql` (+ `meta/` journal)
+- Migrations: `packages/database/drizzle/0000_initial_schema.sql`, `packages/database/drizzle/0001_identity_consent.sql` (+ `meta/` journal and snapshots)
 - Pool/health: `packages/database/src/index.ts`
 - Migrator: `packages/database/src/migrator.ts` (`MIGRATIONS_FOLDER` env overrides the default)
-- Seed: `packages/database/src/seed.ts`
+- Seed: `packages/database/src/seed.ts` (also exported as `@kismet/database/seed` so tests and the local stack can seed the interest catalogue)
 - Test helper: `packages/database/src/testing.ts` (`startEmbeddedDatabase`)
+- Migrations applied in tests and by the local stack: `0000_initial_schema` (33 tables) + `0001_identity_consent` (4 nullable columns on `users`)
 
 Counts in the initial migration: **33 tables, 28 enums, 114 constraints** (PK/FK/CHECK/UNIQUE).
 
@@ -17,18 +18,18 @@ Counts in the initial migration: **33 tables, 28 enums, 114 constraints** (PK/FK
 
 ### Identity (schema/identity.ts)
 
-| Table                       | Key columns / constraints                                                                                                                                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users`                     | id uuid PK, unique email (lowercase check), unique username (lowercase + format check `^[a-z][a-z0-9_]{2,23}$`), password_hash nullable, role, status, date_of_birth, age_assurance_status, age_assured_at, email_verified_at, last_active_at, password_changed_at, deleted_at |
-| `profiles`                  | user_id PK/FK cascade, display_name (2–40), bio (≤280), avatar/banner url, country_code (`^[A-Z]{2}$`), city, timezone, social_links jsonb array (≤5 items enforced by validation), visibility, discoverable, show_online_status                                               |
-| `user_languages`            | (user_id, language_code) PK/FK cascade, is_primary, language code regex                                                                                                                                                                                                        |
-| `user_preferences`          | user_id PK/FK cascade; theme, locale, 7 notification toggles, dm_policy, friend_request_policy, room_invite_policy, allow_discovery                                                                                                                                            |
-| `matchmaking_preferences`   | user_id PK/FK cascade; allow_random, allow_interest_matching, allow_language_matching, region_preference                                                                                                                                                                       |
-| `devices`                   | id PK, user_id FK cascade, fingerprint_hash, unique (user_id, fingerprint_hash), trusted, platform, browser                                                                                                                                                                    |
-| `sessions`                  | id PK, user_id FK cascade, unique token_hash (SHA-256), device_id FK set null, ip_hash, user_agent, expires_at > created_at, revoked_at, revoke_reason                                                                                                                         |
-| `email_verification_tokens` | id PK, user_id FK cascade, unique token_hash, expires_at, used_at                                                                                                                                                                                                              |
-| `password_reset_tokens`     | id PK, user_id FK cascade, unique token_hash, requested_ip_hash, expires_at, used_at                                                                                                                                                                                           |
-| `webauthn_credentials`      | id PK, user_id FK cascade, unique credential_id, public_key, counter ≥ 0, transports[], name                                                                                                                                                                                   |
+| Table                       | Key columns / constraints                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                     | id uuid PK, unique email (lowercase check), unique username (lowercase + format check `^[a-z][a-z0-9_]{2,23}$`), password_hash nullable, role, status, date_of_birth, age_assurance_status, age_assured_at, email_verified_at, **terms_accepted_at, terms_version, age_policy_accepted_at, age_policy_version** (added by `0001_identity_consent`), last_active_at, password_changed_at, deleted_at |
+| `profiles`                  | user_id PK/FK cascade, display_name (2–40), bio (≤280), avatar/banner url, country_code (`^[A-Z]{2}$`), city, timezone, social_links jsonb array (≤5 items enforced by validation), visibility, discoverable, show_online_status                                                                                                                                                                    |
+| `user_languages`            | (user_id, language_code) PK/FK cascade, is_primary, language code regex                                                                                                                                                                                                                                                                                                                             |
+| `user_preferences`          | user_id PK/FK cascade; theme, locale, 7 notification toggles, dm_policy, friend_request_policy, room_invite_policy, allow_discovery                                                                                                                                                                                                                                                                 |
+| `matchmaking_preferences`   | user_id PK/FK cascade; allow_random, allow_interest_matching, allow_language_matching, region_preference                                                                                                                                                                                                                                                                                            |
+| `devices`                   | id PK, user_id FK cascade, fingerprint_hash, unique (user_id, fingerprint_hash), trusted, platform, browser                                                                                                                                                                                                                                                                                         |
+| `sessions`                  | id PK, user_id FK cascade, unique token_hash (SHA-256), device_id FK set null, ip_hash, user_agent, expires_at > created_at, revoked_at, revoke_reason                                                                                                                                                                                                                                              |
+| `email_verification_tokens` | id PK, user_id FK cascade, unique token_hash, expires_at, used_at                                                                                                                                                                                                                                                                                                                                   |
+| `password_reset_tokens`     | id PK, user_id FK cascade, unique token_hash, requested_ip_hash, expires_at, used_at                                                                                                                                                                                                                                                                                                                |
+| `webauthn_credentials`      | id PK, user_id FK cascade, unique credential_id, public_key, counter ≥ 0, transports[], name                                                                                                                                                                                                                                                                                                        |
 
 ### Social graph (schema/social.ts)
 
@@ -96,6 +97,18 @@ durable history used for recently-met avoidance and analytics.
   max 100 (`@kismet/shared`).
 - **Privacy**: no raw IP columns; only `ip_hash` (keyed HMAC, see `@kismet/security`).
 - **No media**: no video/audio blobs, no recording metadata table.
+
+### Phase 2 identity columns (`0001_identity_consent`)
+
+`0001_identity_consent.sql` adds four nullable columns to `users`:
+`terms_accepted_at` (timestamptz), `terms_version` (text), `age_policy_accepted_at`
+(timestamptz), `age_policy_version` (text). Registration stores the acceptance time and the
+policy versions from `@kismet/shared` (`TERMS_VERSION` and `AGE_POLICY_VERSION`, both
+`2026-01`). `age_assurance_status` remains `self_declared` for every self-registered account:
+self-declared date of birth is a policy gate, not proof of age, and the age-assurance
+provider adapter (`AGE_ASSURANCE_PROVIDER=none`) is a Phase 7 item
+([ADR-0007](docs/adr/0007-age-assurance-boundary.md)). The columns are nullable so existing
+seeded/demo rows remain valid.
 
 ## 3. Migration workflow
 
