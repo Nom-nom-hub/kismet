@@ -1,0 +1,48 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 e2e/social-flow.spec.ts:33:1 › friends, realtime DMs, unread badges, blocking and discovery search (1.5m)
+
+
+  1) e2e/social-flow.spec.ts:33:1 › friends, realtime DMs, unread badges, blocking and discovery search 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.click: Test ended.
+    Call log:
+      - waiting for getByTestId('discover-card-noah').getByRole('button', { name: 'Add friend' })
+
+
+      46 |   const noahCard = mira.getByTestId('discover-card-noah');
+      47 |   await expect(noahCard).toBeVisible();
+    > 48 |   await noahCard.getByRole('button', { name: 'Add friend' }).click();
+         |                                                              ^
+      49 |
+      50 |   // Noah accepts the request in Friends; both then see each other.
+      51 |   await noah.goto('/friends');
+        at /home/runner/work/kismet/kismet/e2e/social-flow.spec.ts:48:62
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/social-flow.spec.ts:33:1 › friends, realtime DMs, unread badges, blocking and discovery search 
+SYNCHRONOUS TERMINATION NOTICE: When explicitly exiting the process via process.exit or via a parent process, asynchronous tasks in your exitHooks will not run. Either remove these tasks, use gracefulExit() instead of process.exit(), or ensure your parent process sends a SIGINT to the process running this code.
+
+SCREENSHOT_URL=https://paste.c-net.org/BurlyBonnet
+SHOT_PATH=test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/test-failed-1.png
