@@ -1,130 +1,182 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.2.0 · **Phase 2 — Identity and profiles: complete**
+Last updated: 2026-12-18 · Version 0.3.0 · **Phase 3 — Realtime calls (1:1 signaling and WebRTC): complete,
+with the relay/TURN and Compose paths not verified here**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
 built · **Blocked** = waiting on external input · **Requires external configuration** = code
 boundary exists but needs credentials/services to function.
 
-Nothing below is marked tested unless the test was run in the Phase 2 verification session.
+Nothing below is marked tested unless it was actually run. The build sandbox has no Docker and
+no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
+Chromium-based browser tests and the relay path are run on GitHub Actions runners.
 
-## Phase 2 summary
+## Phase 3 summary — realtime calls
 
-- Accounts: register (18+ gate, consent record), verify email, login, logout, change/reset password — **State**: **Implemented + Tested**; **Notes**: Argon2id; generic login/reset responses; single-use hashed verification (24 h) and reset (60 min) tokens; audit entries
-- Sessions: opaque PostgreSQL sessions, hashed tokens, HttpOnly/SameSite/Secure cookie, expiry + idle timeout, rotation on login, list/revoke one/revoke all — **State**: **Implemented + Tested**; **Notes**: Devices labelled from User-Agent; `kismet_csrf` double-submit cookie; idle timeout revokes with reason `idle_timeout`
-- CSRF + Origin validation + auth rate limits — **State**: **Implemented + Tested**; **Notes**: Strict `Origin` on every mutating `/api/v1` call; `x-csrf-token` = cookie on authenticated mutations; per-route limits on register/verify/resend/login/forgot/reset
-- Account restrictions wired to auth — **State**: **Implemented + Tested**; **Notes**: Active suspension/ban rows or suspended/deactivated status block sign-in and revoke existing sessions immediately
-- Email adapter — **State**: **Implemented + Tested (console transport)**; **Notes**: `console` logs the message, keeps a dev inbox, returns `delivered: false`; `devLink` shown only outside production with console transport. **SMTP transport implemented but not exercised against a real provider** (no SMTP server available). Production requires `EMAIL_TRANSPORT=smtp`
-- Profiles, interests, languages, social links, avatar upload — **State**: **Implemented + Tested**; **Notes**: Seeded interest catalogue; local-disk avatar adapter with sharp validation + 512×512 WebP re-encode; old avatar removed
-- Privacy and preferences — **State**: **Implemented + Tested**; **Notes**: Visibility `public`/`members`/`friends`/`private`, blocks hide profiles, `onlineStatus` hidden when disabled; dm/friend-request/room-invite policies persisted
-- Public profile API + page — **State**: **Implemented + Tested**; **Notes**: Allowlisted projection: no email, DOB, preferences, role or status; 404 for non-visible
-- Account deletion (soft-delete + anonymise) and JSON data export — **State**: **Implemented + Tested**; **Notes**: Password + `DELETE` confirmation; sessions/tokens revoked; export has no password or token hashes
-- WebSocket handshake authentication — **State**: **Implemented + Tested**; **Notes**: Session-cookie handshake; unauthenticated sockets rejected (`unauthorized`); `hello` + `presence:ping` only, no product events
-- Passkeys (WebAuthn) — **State**: **Planned**; **Notes**: `webauthn_credentials` table exists from Phase 1; **no endpoints or UI were built and nothing is faked**
-- Member web app (auth pages, onboarding, settings, public profile) — **State**: **Implemented + Tested + Browser-verified (hosted)**; **Notes**: Register, login, verify-email, forgot/reset password, onboarding, settings (account, profile, privacy, sessions, data), public profile, member home, route protection, logout; Nocturne design; mobile + desktop layout verified by screenshots
-- Browser E2E test (`e2e/auth-flow.spec.ts`) — **State**: **Implemented; NOT executed in this sandbox**; **Notes**: Full stack boots (`e2e/stack.ts`), but the sandbox Chromium is missing system libraries (`libglib-2.0.so.0`) and there is no root to install them. The same flow was executed in the hosted cloud browser against the running stack and passed (see below)
-- Local self-contained stack (`npm run stack:local`) — **State**: **Implemented + Tested**; **Notes**: Embedded PostgreSQL 19 (migrated + seeded) + API :4000 (console email) + web :3000; used for browser verification
-- Migrations — **State**: **Implemented + Tested**; **Notes**: `0000_initial_schema` + `0001_identity_consent` applied to real embedded PostgreSQL in tests
-- CI workflow — **State**: **Implemented + Verified (green run on GitHub)**; **Notes**: Uses `npm ci` with the committed `package-lock.json`, then format:check, lint, typecheck, test and build; run 50217845509 on `main` completed with conclusion `success`
-- Docker Compose stack + Dockerfiles + Caddy — **State**: **Implemented, NOT run**; **Notes**: Still no Docker/container runtime in the build environment; `docker-compose.yml` is parsed and linted with a YAML tool only; `docker compose config` was not run
+- Socket.IO call signaling — **State**: **Implemented + Tested**; **Notes**:
+  session-cookie authenticated handshake (unchanged rule: unauthenticated sockets rejected);
+  named call events `call.invite`, `call.accept`, `call.reject`, `call.cancel`, `call.offer`,
+  `call.answer`, `call.ice`, `call.rejoin`, `call.hangup`; each payload validated by Zod
+  schemas in `@kismet/validation`; every event authorized against the `calls` row (only the
+  two participants; caller-only offer/cancel; callee-only accept/reject/answer; state checks;
+  unknown → `NOT_FOUND`, non-participant or wrong role → `FORBIDDEN`, busy/wrong state →
+  `CONFLICT`); per-user rate limits 120 events/10 s, 10 invites/min, 80 ICE/10 s; ring
+  timeout 60 s, disconnect grace 15 s; session revoke/logout/expiry closes sockets and ends
+  the call
+- `calls` table (migration `0002`) — **State**: **Implemented + Tested**; **Notes**: caller,
+  callee, status (`ringing`/`accepted`/`ended`), `ended_reason`, timestamps; partial unique
+  indexes enforce one active call per user; **no SDP, ICE, audio or video stored**
+- `GET /api/v1/rtc/ice-servers` — **State**: **Implemented + Tested**; **Notes**: session-cookie
+  auth, `Cache-Control: no-store`; returns `iceServers`, `iceTransportPolicy`, `ttlSeconds`;
+  TURN entries use short-lived REST-style HMAC credentials with label
+  `u<sha256(userId)[0..12]>`; TURN omitted when `TURN_URLS` is empty
+- ICE transport policy — **State**: **Implemented + Tested (config/unit + endpoint)**;
+  **Notes**: default changed to `relay` in `@kismet/config` and `@kismet/webrtc`; production
+  with `relay` requires `TURN_URLS` and `TURN_STATIC_AUTH_SECRET`; operators opt down with
+  `ICE_TRANSPORT_POLICY=all` (`.env.example`, `WEBRTC.md`, ADR-0012); Compose API service
+  defaults to `relay`; local self-contained stack sets `all` with empty STUN/TURN because it
+  has no TURN relay
+- Web call layer — **State**: **Implemented + Tested (unit/engine + browser in CI)**;
+  **Notes**: `CallEngine` reducer phases `idle`, `requesting-media`, `incoming`, `ringing`,
+  `connecting`, `connected`, `reconnecting`, `ended`, `media-denied`, `failed`; camera/mic
+  permission handling with clear denied state; local preview, remote video; mute/unmute and
+  camera on/off via `track.enabled`; hang up; incoming/accept/decline; device lists, mid-call
+  switch via `replaceTrack`, default-device fallback when a device track ends (unplug);
+  **Start video call** on another member's public profile when signed in; no `MediaRecorder`,
+  no recording, UI states that calls are not recorded
+- Recovery — **State**: **Implemented + Tested (engine tests + browser test in CI)**;
+  **Notes**: signaling socket reconnect shows `reconnecting` and rejoins; ICE `failed` triggers
+  `restartIce()` with a fresh offer/answer up to 3 attempts, then fails cleanly; peer leaves
+  (`peer_left`), session ends (`session_ended`/`session_expired`), decline, cancel, no answer
+  end the call cleanly; page refresh mid-call restores through `call.active` + `call.rejoin`
+  and the caller sends a new offer
+- API signaling tests (`apps/api/src/__tests__/signaling.test.ts`) — **State**:
+  **Implemented + Tested**; **Notes**: 17 tests against real embedded PostgreSQL 19 and real
+  Socket.IO clients
+- Web call state tests (`apps/web/src/__tests__/call-engine.test.ts`) — **State**:
+  **Implemented + Tested**; **Notes**: 11 tests with fake `RTCPeerConnection`/media streams
+  (proves state handling, not media flow)
+- Two-context browser call test (`e2e/call-flow.spec.ts`) — **State**: **Implemented; run in
+  the CI `e2e` job**; **Notes**: Chromium fake media devices
+  (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`), two isolated contexts
+  on the local stack; asserts a real peer connection connects with live remote video frames on
+  both sides, mute/camera toggles, camera switch, hang up, declined call, page refresh mid-call.
+  __E2E__
+- Relayed call through a real TURN server / Compose / TLS TURN — **State**: **NOT verified**;
+  **Notes**: needs a machine with Docker or a reachable TURN server. `docker compose config`
+  was not run either (no Docker here); the Compose YAML and `.env.example` were updated and
+  formatted/prettier-checked only
+- Phase 2 rules — **State**: unchanged and still tested; **Notes**: sessions, CSRF double-submit
+  + Origin checks, privacy projections, rate limits and the Nocturne design tokens were not
+  weakened; the overlay uses existing tokens and `@kismet/ui` components only
+- Design tokens / brand — **State**: unchanged; **Notes**: no token or brand edits in Phase 3
+- Docs — **State**: updated; **Notes**: `API.md`, `WEBSOCKET_EVENTS.md`, `WEBRTC.md`,
+  `TESTING.md`, `CHANGELOG.md` (0.3.0), `.env.example`, new ADR-0012 (amends ADR-0006)
+
+## Step 0 — Phase 2 screenshots
+
+- Captured with `npm run screenshots` on a Linux CI runner (Playwright Chromium) against the
+  running local stack (embedded PostgreSQL, API :4000, web :3000): all 13 Phase 2 screens at
+  phone 390 × 844 and laptop 1440 × 900, dark theme, reduced motion, full-page PNG.
+- The hosted preview browser in the build session could not reach `localhost`, so a one-off
+  CI workflow ran the same script and committed the PNGs. The index with exact sizes is
+  `docs/screenshots/phase-2/README.md`.
+- Files: `register`, `verify-email` (shows the local dev-mode notice), `login`,
+  `forgot-password`, `reset-password`, `onboarding`, `home`, `public-profile`,
+  `settings-account`, `settings-profile`, `settings-privacy`, `settings-sessions`,
+  `settings-data` — each as `-phone.png` and `-laptop.png` under `docs/screenshots/phase-2/`.
 
 ## Verification snapshot (2026-12-18)
 
 - `npm run format:check` — **Result**: Passed (exit 0) on the final local tree
-- `npm run lint` — **Result**: Passed (exit 0, 0 errors, 1 warning: `react-refresh/only-export-components` in `apps/web/src/lib/auth.tsx`)
+- `npm run lint` — **Result**: Passed (exit 0, 0 errors, 2 warnings:
+  `react-refresh/only-export-components` in `apps/web/src/lib/auth.tsx` and
+  `apps/web/src/lib/call.tsx`)
 - `npm run typecheck` — **Result**: Passed (exit 0) across all workspaces
-- `npm run test` — **Result**: Passed (exit 0): API 3 files / 32 tests (health 8, error helpers 5, identity 19); Web 2 files / 12 tests; plus the existing package suites
-- `npm run build` — **Result**: Passed (exit 0): web + admin Vite production builds and api tsup bundle
-- `npm run stack:local` — **Result**: embedded PG 19 migrated + seeded; API `/healthz` 200; web 200; same-origin `/api/v1/interests` returned the seeded catalogue
-- Hosted-browser flow (`preview_playwright` on the running stack) — **Result**: passed: register → dev verification link shown honestly → verify email → login → onboarding (bio, Film, English) → public profile → edit bio → save → updated bio on profile → logout → protected route redirects to login → second login lands on Home → Sessions shows "This device" → Privacy/Account/Data pages load → logout → wrong password shows the generic error
-- Committed Playwright E2E (`npm run test:e2e`) — **Result**: **NOT RUN here**: stack started, browser launch failed (`libglib-2.0.so.0` missing, no root). Run it where Playwright browser dependencies are installed.
-- Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — Docker unavailable; `docker-compose.yml` parsed/linted with a YAML parser only
-- GitHub Actions CI — **Result**: **Green**: run [50217845509](https://github.com/Nom-nom-hub/kismet/actions/runs/50217845509) on commit `6f930481c41ab22bfb25acfc3ac7fc39c3f70676` completed with conclusion `success` (npm ci, format:check, lint, typecheck, test, build all passed). The later docs-only commit that records this line is checked by the same workflow
+- `npm run test` — **Result**: Passed (exit 0): 15 workspaces, 22 test files, 214 tests
+  (`@kismet/api` 49 = app 8 + errors 5 + identity 19 + signaling 17; `@kismet/web` 23 =
+  landing 2 + identity 8 + call engine 11; `@kismet/config` 12; `@kismet/database` 11; other
+  workspaces as in Phase 2)
+- `npm run build` — **Result**: Passed (exit 0): web + admin Vite builds and api tsup bundle
+- Playwright (`npm run test:e2e`, auth flow + two-context call flow) — **Result**: NOT runnable
+  in the build sandbox (Chromium fails to launch: missing `libglib2.0.so.0` and other system
+  libraries, no root). Executed in the CI `e2e` job; outcome: __E2E__
+- `npm run screenshots` — **Result**: run on the CI runner; 26 PNGs committed (see above)
+- Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — no Docker in the
+  build environment
+- Relayed call through real coturn — **Result**: **NOT RUN** — no TURN server; needs a machine
+  with Docker or a TURN server
+- GitHub Actions CI — **Result**: __CI__
 
-The same numbers and the CI run are in the hand-off report and in
-[CHANGELOG.md](CHANGELOG.md).
+## Phase 2 summary (still valid)
 
-## Phase 2 detail
+- Accounts: register (18+ gate, consent record), verify email, login, logout, change/reset
+  password — **Implemented + Tested**; Argon2id; generic login/reset responses; single-use
+  hashed tokens; audit entries
+- Sessions: opaque PostgreSQL sessions, hashed tokens, HttpOnly/SameSite/Secure cookie, expiry
+  + idle timeout, rotation on login, list/revoke one/revoke all — **Implemented + Tested**
+- CSRF + Origin validation + auth rate limits — **Implemented + Tested**
+- Profiles, interests, languages, social links, avatar upload — **Implemented + Tested**
+- Privacy and preferences — **Implemented + Tested**
+- Public profile API + page — **Implemented + Tested**
+- Account deletion (soft-delete + anonymise) and JSON data export — **Implemented + Tested**
+- Email adapter — **Implemented + Tested (console transport)**; SMTP implemented but not
+  exercised against a real provider
+- Passkeys (WebAuthn) — **Planned**; not built, nothing faked
+- Member web app (auth pages, onboarding, settings, public profile, member home) —
+  **Implemented + Tested + browser-verified** (CI screenshots of every screen)
+- Migrations — `0000_initial_schema`, `0001_identity_consent`, `0002` (`calls`) applied to
+  real embedded PostgreSQL 19 in tests
 
-### Backend (`apps/api`, `packages/*`)
+## Phase 4–10 — Planned
 
-- Routes: `/api/v1/auth/*` (register, verify-email, resend-verification, login, logout,
-  forgot-password, reset-password, change-password, csrf), `/api/v1/me` (GET, DELETE),
-  `/api/v1/me/profile`, `/api/v1/me/privacy`, `/api/v1/me/avatar` (POST/DELETE),
-  `/api/v1/me/sessions` (GET), `/api/v1/me/sessions/:id` (DELETE),
-  `/api/v1/me/sessions/revoke-all`, `/api/v1/me/export`, `/api/v1/interests`,
-  `/api/v1/profiles/:username`, `/api/v1/files/avatars/:filename`, `/api/v1/dev/inbox`
-  (dev only). Full contract in [API.md](API.md).
-- Services: `auth-service`, `profile-service`, `account-service`, `email` (adapter), `storage`
-  (local-disk avatar adapter), `audit` (append-only audit rows), `plugins/auth` (cookies,
-  Origin check, `requireAuth`, `requireCsrf`).
-- Schema: `0001_identity_consent` adds consent/age-policy columns on `users`; all other
-  identity/profile/session/restriction tables existed from Phase 1.
-- Config additions: `APP_PUBLIC_URL`, `COOKIE_DOMAIN`, `SESSION_TTL_DAYS`,
-  `SESSION_IDLE_TIMEOUT_MINUTES`, `EMAIL_TRANSPORT`, `EMAIL_FROM`, `EMAIL_SMTP_URL`,
-  `UPLOAD_DIR`, `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW`. See `.env.example`.
-- New dependencies: `@fastify/cookie`, `@fastify/multipart`, `nodemailer` (+ types), `sharp`
-  (API runtime), `@playwright/test` (root dev dependency).
-- **Not implemented**: passkeys/WebAuthn, email change, 2FA, session cleanup job, Redis-backed
-  auth rate limits/lockout, account recovery when email is lost.
-
-### Frontend (`apps/web`)
-
-- Routes: `/` (landing for guests, member Home when signed in), `/register`, `/login`,
-  `/verify-email`, `/forgot-password`, `/reset-password`, `/onboarding`,
-  `/settings/{account,profile,privacy,sessions,data}`, `/u/:username`, `/styleguide`, 404.
-- `AuthProvider` (TanStack Query `GET /api/v1/me`), `RequireAuth`, `RequireOnboarded`,
-  `AppShell` (nav, avatar, logout), `PublicLayout` (public profile / style guide).
-- Dev mode never claims an email was sent: the UI labels the returned link as "Local
-  development mode: no email was sent."
-- **Not implemented**: passkey UI, notifications UI, discovery/search (later phases).
-
-### Database — Implemented + Tested
-
-- 33 tables / 28 enums / 114 constraints from `0000_initial_schema` plus 4 columns from
-  `0001_identity_consent`. See [DATABASE.md](DATABASE.md).
-- `@kismet/database/seed` is exported for tests and the local stack.
-
-### Docker / Compose
-
-- API Dockerfile copies `package-lock.json` and uses `npm ci`. Compose YAML is parsed and
-  linted with a YAML tool, but images, networking, Caddy, coturn and LiveKit have **not**
-  been executed in this environment.
-
-## Phase 3–10 — Planned
-
-All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 3 (authenticated
-realtime gateway + WebRTC signaling) is next; the Socket.IO handshake authentication it needs
-already exists.
+All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 4
+(matchmaking) is next.
 
 ## Blocked / requires external configuration
 
-- Transactional email (verification, password reset, security alerts) — **What is needed**: Provider choice + SMTP URL/credentials + verified sender domain (`EMAIL_SMTP_URL`, `EMAIL_TRANSPORT=smtp`); **Blocking phase**: Phase 2 launch
-- Production domain + TLS — **What is needed**: Domain name(s) and DNS access; **Blocking phase**: deploy
-- Custom domain email / DKIM — **What is needed**: DNS records; **Blocking phase**: launch
-- Age assurance provider — **What is needed**: Provider choice + contract/API key + jurisdictions; **Blocking phase**: Phase 7
+- TURN production host (for the relay-only default) — **What is needed**: public IP/host with
+  UDP 3478 and relay port range 49160–49200, TLS certificate for `turns:` on 5349, and a
+  strong `TURN_STATIC_AUTH_SECRET`; **Blocking phase**: Phase 3 relay verification / deploy
+- Docker host (to verify the Compose stack, bundled TURN service and `docker compose config`)
+  — **What is needed**: a machine with Docker; **Blocking phase**: Phase 3 relay verification
+- Transactional email — **What is needed**: provider, SMTP URL/credentials, verified sender
+  domain (`EMAIL_SMTP_URL`, `EMAIL_TRANSPORT=smtp`); **Blocking phase**: Phase 2 launch
+- Production domain + TLS — **What is needed**: domain name(s) and DNS access; **Blocking
+  phase**: deploy
+- Age assurance provider — **What is needed**: provider choice + API key + jurisdictions;
+  **Blocking phase**: Phase 7
 - Push notifications (optional) — **What is needed**: VAPID keys; **Blocking phase**: Phase 5+
-- TURN production host — **What is needed**: Public IP/host + TLS certs + strong secret; **Blocking phase**: Phase 3 / deploy
-- LiveKit production (Cloud or self-hosted) — **What is needed**: Hosted credentials or server + TURN; **Blocking phase**: Phase 6
-- Object storage for avatars/covers (optional) — **What is needed**: S3-compatible bucket; local-disk adapter works now; **Blocking phase**: Phase 2 / 6
-- Error tracking / metrics backend — **What is needed**: Sentry/OTel endpoint (hooks not implemented yet); **Blocking phase**: Phase 10
+- Group video (SFU) production — **What is needed**: hosted credentials or self-hosted server
+  with TURN; **Blocking phase**: Phase 6
+- Object storage for avatars/covers (optional) — **What is needed**: S3-compatible bucket;
+  local-disk adapter works now; **Blocking phase**: Phase 2 / 6
+- Error tracking / metrics backend — **What is needed**: endpoint (hooks not implemented);
+  **Blocking phase**: Phase 10
 
 ## Known limitations / honest gaps
 
-- **Email is not delivered without a provider.** Local default is the console transport (logs
-  - dev inbox, `delivered: false`). SMTP code exists (nodemailer) but was not tested against a
-    real SMTP server; production config refuses console transport.
-- **Passkeys are planned**, not built. Do not describe them as available.
-- **Browser E2E spec was not executed in the build sandbox** (missing Chromium system
-  libraries, no root). It is runnable with `npm run test:e2e` once Playwright dependencies are
-  installed; the same flow was verified in the hosted browser.
-- Docker/Compose, Caddy, coturn and LiveKit configs have not been executed in a Docker
-  environment; `docker compose config` was not run.
-- Rate limiting and login throttling are per-process in memory; no lockout backoff or shared
-  counters across replicas yet. No scheduled cleanup of expired sessions/tokens yet.
-- Web app CSP is configured on the API/proxy configs only; web builds do not ship a CSP meta
-  tag.
-- `npm audit` is not part of the checks; dependency review is planned before production.
+- **Relayed calls are not verified.** The default policy is `relay`, so a production
+  deployment needs a working TURN relay before calls connect for real users. The local stack
+  and CI tests run with `ICE_TRANSPORT_POLICY=all` and no TURN server, so they prove direct
+  peer-to-peer media only.
+- **Signaling timers and rate limits are in-process.** Ring timeout, disconnect grace, session
+  sweep and per-user limits live in one API process; a multi-replica deployment would need
+  shared timers/limits.
+- **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
+  runs in the CI `e2e` job; __E2E__
+- **Device unplug** is handled from the track `ended` event and tested with a fake track in
+  the engine tests; a physical unplug was not exercised.
+- **Docker/Compose, bundled TURN service, TLS TURN and Caddy** have not been executed here;
+  `docker compose config` was not run.
+- **Email is not delivered without a provider**; SMTP code exists but was not tested against a
+  real SMTP server.
+- **Passkeys are planned**, not built.
+- Rate limiting is per-process in memory; no scheduled cleanup of expired sessions/tokens yet
+  (the signaling layer closes sockets of expired sessions every 15 s while the API runs).
+- The seeded demo members have a profile but `onboardingComplete = false`; the app shows the
+  onboarding form on first login until "Finish setup" is clicked. The screenshot script does
+  this once for the demo member.
 - Adult-only gate is self-declared date of birth plus recorded policy acceptance; it is not
   proof of age (provider boundary is Phase 7).

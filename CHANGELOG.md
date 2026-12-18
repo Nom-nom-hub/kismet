@@ -4,6 +4,85 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.3.0] — 2026-12-18 — Phase 3: Realtime calls (1:1 signaling and WebRTC)
+
+### Added
+
+**Signaling (`apps/api`, `@kismet/realtime`, `@kismet/validation`)**
+
+- 1:1 call signaling on the session-authenticated Socket.IO gateway: `call.invite`,
+  `call.accept`, `call.reject`, `call.cancel`, `call.offer`, `call.answer`, `call.ice`,
+  `call.rejoin`, `call.hangup` (client → server) and `call.incoming`, `call.accepted`,
+  `call.rejected`, `call.cancelled`, `call.offer`, `call.answer`, `call.ice`,
+  `call.peer_rejoined`, `call.active`, `call.ended` (server → client). Acks are
+  `{ ok: true, callId? }` or `{ ok: false, error }`.
+- Shared Zod schemas for every signaling payload (SDP ≤ 20,000 chars; ICE candidate string ≤
+  4,096 chars).
+- Authorization on every event against the `calls` row: participants only, caller-only
+  offer/cancel, callee-only accept/reject/answer; state checks; unknown call → `NOT_FOUND`,
+  non-participant or wrong role → `FORBIDDEN`, wrong state or busy member → `CONFLICT`.
+- Per-user in-memory rate limits: 120 events / 10 s, 10 invites / min, 80 ICE / 10 s.
+- Session binding: every event re-checks the session; logout, revocation, password change,
+  reset or expiry closes the session's sockets and ends its call with `session_ended` or
+  `session_expired`; a 15 s sweep closes sockets of expired sessions.
+- Ring timeout 60 s (`no_answer`), disconnect grace 15 s (`peer_left`), restore of an active
+  call on connect via `call.active`.
+- New migration `0002` (`calls` table: caller, callee, status, ended reason, timestamps; no
+  SDP, ICE, audio or video). Partial unique indexes enforce one active call per user.
+- `GET /api/v1/rtc/ice-servers`: session-cookie authenticated, `no-store`; returns STUN/TURN
+  servers and `iceTransportPolicy`. TURN credentials are short-lived REST-style HMAC
+  credentials with a non-identifying label `u<sha256(userId)[0..12]>`.
+
+**ICE policy**
+
+- Default `ICE_TRANSPORT_POLICY` is now `relay` in `@kismet/config` and `@kismet/webrtc`;
+  production with `relay` requires `TURN_URLS` and `TURN_STATIC_AUTH_SECRET`. Operators opt
+  down with `ICE_TRANSPORT_POLICY=all` (documented in `.env.example` and ADR-0012).
+- Compose API service defaults to `ICE_TRANSPORT_POLICY=relay` (the bundled TURN service and
+  TURN URLs were already in the Compose file).
+- The local self-contained stack (`e2e/stack.ts`) uses `ICE_TRANSPORT_POLICY=all` with empty
+  STUN/TURN URLs because it has no TURN relay.
+
+**Web app (`apps/web`)**
+
+- `CallEngine` + call reducer: phases `idle`, `requesting-media`, `incoming`, `ringing`,
+  `connecting`, `connected`, `reconnecting`, `ended`, `media-denied`, `failed`.
+- `CallProvider` (session-authenticated Socket.IO with `withCredentials`), `CallOverlay`
+  (incoming ring, waiting, connecting, connected, reconnecting, ended, permission denied,
+  failed; local and remote video; device selects; mute/unmute, camera on/off, hang up).
+- **Start video call** button on another member's public profile when signed in.
+- Device handling: enumerate cameras/microphones, switch mid-call via
+  `RTCRtpSender.replaceTrack`, fall back to the default device when a track ends (unplug).
+- Recovery: socket reconnect + `call.rejoin` / `call.peer_rejoined` renegotiation, ICE restart
+  with up to three fresh offer/answer attempts on `failed`, clean end when the peer leaves or
+  the session expires, restore after a page refresh through `call.active`.
+- No recording: no `MediaRecorder`, no media stored anywhere; the UI says calls are not recorded.
+- New dependencies: `socket.io-client` (web), `@kismet/realtime` + `@kismet/validation` (web),
+  `@kismet/realtime` + `@kismet/webrtc` (api).
+
+**Tests, CI and docs**
+
+- `apps/api/src/__tests__/signaling.test.ts` (17 tests, real embedded PostgreSQL and real
+  Socket.IO clients): handshake/session checks, payload validation, authorization, state and
+  busy rules, ring/cancel/reject/hangup, ICE relay, rate limits, session expiry/revocation,
+  disconnect grace, `call.active` restore, ICE endpoint.
+- `apps/web/src/__tests__/call-engine.test.ts` (11 tests): reducer, engine flows, ICE restart,
+  refresh restore, device switch/unplug, denied permission, socket loss.
+- `e2e/call-flow.spec.ts`: two Chromium contexts with fake media devices against the local
+  stack; real call connects with video frames on both sides, media toggles, camera switch,
+  hang up, declined call, refresh mid-call.
+- CI: new `e2e` job installs Chromium and runs `npm run test:e2e`.
+- Docs: `API.md`, `WEBSOCKET_EVENTS.md`, `WEBRTC.md`, `TESTING.md`, `PROJECT_STATUS.md`, new
+  `docs/adr/0012-call-signaling-and-webrtc.md`; ADR-0006 is amended by ADR-0012.
+- Screenshots: Phase 2 screens captured at phone (390 × 844) and laptop (1440 × 900) into
+  `docs/screenshots/phase-2/` (26 PNG files plus an index).
+
+### Not verified here
+
+- A relayed call through a real TURN relay, TLS TURN, and the Compose stack — the build
+  environment has no Docker and no TURN server. These need a machine with Docker or a
+  reachable TURN server.
+
 ## [0.2.0] — 2026-12-18 — Phase 2: Identity and profiles
 
 ### Added
