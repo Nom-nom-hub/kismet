@@ -1,0 +1,103 @@
+,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-EJCVZe --remote-debugging-pipe --no-startup-window
+    <launched> pid=2712
+    [pid=2712][err] [1218/071134.893038:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=2712][err] [1218/071134.893083:WARNING:dbus/object_proxy.cc:439] Failed to connect to NameOwnerChanged signal for object: /org/freedesktop/portal/desktop
+    [pid=2712][err] [1218/071134.893092:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=2712][err] [1218/071134.893111:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=2712][err] [1218/071134.901099:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=2712][err] [1218/071134.917807:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+    [pid=2712][err] [1218/071134.918087:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+    [pid=2712][err] [1218/071134.925090:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+    [pid=2712][err] [1218/071134.969440:WARNING:media/gpu/vaapi/vaapi_wrapper.cc:1752] drmGetDevices2() has not found any devices
+    [pid=2712][err] [1218/071134.973050:WARNING:sandbox/policy/linux/sandbox_linux.cc:406] InitializeSandbox() called with multiple threads in process gpu-process.
+    [pid=2712][err] [1218/071135.418619:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071135.449105:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071135.559714:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071136.364143:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071136.443608:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071136.467256:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071136.884386:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071136.884409:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071136.948427:WARNING:media/audio/linux/audio_manager_linux.cc:53] Falling back to ALSA for audio output. PulseAudio is not available or could not be initialized.
+    [pid=2712][err] [1218/071138.517417:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071138.555524:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071138.689592:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071138.840533:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071138.840551:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071138.943536:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071139.001777:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071139.021960:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071139.229909:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071139.229935:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071139.867274:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071139.934990:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071139.969544:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071140.288664:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071140.337672:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071140.464595:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071140.868853:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071140.868875:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071141.955874:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071142.031679:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071142.250868:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071143.209876:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071143.351887:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071143.592589:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071144.804235:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071144.905883:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071145.135079:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071145.593121:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071145.593138:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071146.541164:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071146.631921:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071146.657233:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071146.909303:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071146.909321:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071147.789668:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071147.909356:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071148.112523:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071148.573659:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071148.573682:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071149.527244:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071149.562616:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071149.628993:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071149.880081:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071149.880104:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071150.569533:INFO:CONSOLE:934] "[vite] connecting...", source: http://localhost:3000/@vite/client (934)
+    [pid=2712][err] [1218/071150.624645:INFO:CONSOLE:1043] "[vite] connected.", source: http://localhost:3000/@vite/client (1043)
+    [pid=2712][err] [1218/071150.654538:INFO:CONSOLE:15795] "%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold", source: http://localhost:3000/node_modules/.vite/deps/react-dom_client.js?v=16001836 (15795)
+    [pid=2712][err] [1218/071150.750140:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712][err] [1218/071150.750160:ERROR:content/public/browser/web_contents_delegate.cc:335] WebContentsDelegate::CheckMediaAccessPermission: Not supported.
+    [pid=2712] <gracefully close start>
+
+      92 |     await expect(mira.getByTestId('message-thread')).not.toContainText('After block');
+      93 |   } finally {
+    > 94 |     await miraContext.close();
+         |     ^
+      95 |     await noahContext.close();
+      96 |   }
+      97 | });
+        at /home/runner/work/kismet/kismet/e2e/social-flow.spec.ts:94:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/social-flow-friends-realti-f218a-ocking-and-discovery-search/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    e2e/social-flow.spec.ts:33:1 › friends, realtime DMs, unread badges, blocking and discovery search 
+  7 passed (2.2m)
+SYNCHRONOUS TERMINATION NOTICE: When explicitly exiting the process via process.exit or via a parent process, asynchronous tasks in your exitHooks will not run. Either remove these tasks, use gracefulExit() instead of process.exit(), or ensure your parent process sends a SIGINT to the process running this code.
