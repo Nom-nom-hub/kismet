@@ -3,11 +3,15 @@ from pathlib import Path
 p = Path('PROJECT_STATUS.md')
 t = p.read_text()
 
-old_title = 'Last updated: 2026-12-18 · Version 0.8.0 · **Phase 8 — Admin console: implemented locally; push, CI and screenshots pending at the time of writing**'
 new_title = 'Last updated: 2026-12-18 · Version 0.8.0 · **Phase 8 — Admin console: implemented, pushed to main, CI green, screenshots captured**'
-if old_title not in t:
-    raise SystemExit('title line not found')
-t = t.replace(old_title, new_title, 1)
+old_title = 'Last updated: 2026-12-18 · Version 0.8.0 · **Phase 8 — Admin console: implemented locally; push, CI and screenshots pending at the time of writing**'
+dup_title = '# Kismet — Project Status\n\n# Kismet — Project Status\n\nLegend:'
+if old_title in t:
+    t = t.replace(old_title, new_title, 1)
+elif dup_title in t:
+    t = t.replace(dup_title, f'# Kismet — Project Status\n\n{new_title}\n\nLegend:', 1)
+else:
+    raise SystemExit('title block not found')
 
 old_snap = """## Phase 8 verification snapshot (2026-12-18)
 
