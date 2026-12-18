@@ -163,7 +163,7 @@ names are built with `userChannel`, `conversationChannel`, `roomChannel`, `match
 | 3 Realtime + WebRTC | `apps/api/src/socket.ts` handlers using `@kismet/realtime` + `@kismet/webrtc`; web call UI with `VideoTile`, `ChatPanel` |
 | 4 Matchmaking       | `packages/matchmaking` queue engine + Redis; `matches`/`matchmaking_preferences`; Socket.IO match events                 |
 | 5 Social            | `friendships`, `conversations`, `messages`, `notifications`; discovery queries; web pages                                |
-| 6 Communities       | `rooms`, `room_*`, `events`; LiveKit token endpoint; group UI                                                            |
+| 6 Communities       | `communities`, `rooms`, `room_*`, `events`; LiveKit token endpoint; group UI                                             |
 | 7 Safety            | `reports`, `moderation_*`, `account_restrictions`, `audit_logs`; age-assurance adapter boundary; reporting/blocking UI   |
 | 8 Admin             | `apps/admin` auth + RBAC + queues using the Phase 7 tables                                                               |
 | 9 Advanced          | Circles, discovery, language exchange, badges, events, challenges (new tables)                                           |
