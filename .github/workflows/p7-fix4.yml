@@ -1,0 +1,43 @@
+name: Phase 7 fix sync 4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply fixes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          m = Path('apps/api/src/services/messaging-service.ts')
+          ms = m.read_text()
+          old_m = "            and not exists (\n              select 1 from blocks b\n              where b.blocker_id = ${meId}::uuid and b.blocked_id = other.user_id\n            )"
+          new_m = "            and not exists (\n              select 1 from blocks b\n              where (b.blocker_id = ${meId}::uuid and b.blocked_id = other.user_id)\n                 or (b.blocker_id = other.user_id and b.blocked_id = ${meId}::uuid)\n            )"
+          if old_m not in ms:
+              raise SystemExit('messaging filter target not found')
+          m.write_text(ms.replace(old_m, new_m, 1))
+          p = Path('apps/web/src/pages/Messages.tsx')
+          s = p.read_text()
+          old_s = "  const selected = useMemo(\n    () => conversations.find((item) => item.id === selectedId) ?? null,\n    [conversations, selectedId],\n  );"
+          new_s = "  const selectedFromList = useMemo(\n    () => conversations.find((item) => item.id === selectedId) ?? null,\n    [conversations, selectedId],\n  );\n  const lastSelectedRef = useRef<(typeof conversations)[number] | null>(null);\n  useEffect(() => {\n    if (selectedFromList) lastSelectedRef.current = selectedFromList;\n  }, [selectedFromList]);\n  const selected =\n    selectedFromList ??\n    (selectedId && lastSelectedRef.current?.id === selectedId ? lastSelectedRef.current : null);"
+          if old_s not in s:
+              raise SystemExit('messages selected target not found')
+          p.write_text(s.replace(old_s, new_s, 1))
+          PY
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "freebuff-bot"
+          git config user.email "freebuff-bot@users.noreply.github.com"
+          git add apps/api/src/services/messaging-service.ts apps/web/src/pages/Messages.tsx
+          git commit -m "fix: keep selected blocked thread visible for the blocked member"
+          git push origin HEAD:main
