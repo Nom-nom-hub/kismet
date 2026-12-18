@@ -11,6 +11,7 @@ import { PERMISSIONS_POLICY, REDACT_PATHS, isOriginAllowed } from '@kismet/secur
 import { LIMITS, errorEnvelope } from '@kismet/shared';
 import type { AppContext } from './context.js';
 import { AppError, toErrorEnvelope } from './errors.js';
+import type { SignalingOptions } from './signaling.js';
 import { registerAuthPlugin } from './plugins/auth.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDevRoutes } from './routes/dev.js';
@@ -18,11 +19,13 @@ import { registerFileRoutes } from './routes/files.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerMeRoutes } from './routes/me.js';
 import { registerProfileRoutes } from './routes/profiles.js';
+import { registerRtcRoutes } from './routes/rtc.js';
 import { createAccountService } from './services/account-service.js';
 import { createAuthService } from './services/auth-service.js';
 import { createEmailSender } from './services/email.js';
 import { createProfileService } from './services/profile-service.js';
 import { createLocalAvatarStorage } from './services/storage.js';
+import { createSessionHooks } from './services/session-hooks.js';
 import { createSocketGateway } from './socket.js';
 
 export interface BuildAppOptions {
@@ -31,6 +34,8 @@ export interface BuildAppOptions {
   redis?: Redis | null;
   /** Set to false in tests to silence logs. */
   logger?: boolean;
+  /** Overrides for call signaling timers and rate limits (tests only). */
+  signaling?: SignalingOptions;
 }
 
 export interface KismetApp {
@@ -166,7 +171,8 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     storage: createLocalAvatarStorage(config),
     log: app.log,
   };
-  const authService = createAuthService(ctx);
+  const sessionHooks = createSessionHooks();
+  const authService = createAuthService(ctx, sessionHooks);
   const profileService = createProfileService(ctx);
   const accountService = createAccountService(ctx);
 
@@ -180,9 +186,15 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await registerProfileRoutes(app, { ctx, profileService });
   await registerFileRoutes(app, { ctx });
   await registerDevRoutes(app, { ctx });
+  await registerRtcRoutes(app, { ctx });
 
   // --- Realtime transport ----------------------------------------------------
-  const io = createSocketGateway(app, config, { authService });
+  const io = createSocketGateway(app, config, {
+    authService,
+    hooks: sessionHooks,
+    db,
+    signaling: options.signaling,
+  });
 
   await app.ready();
   return { app, io, ctx };

@@ -37,6 +37,7 @@ import type { ChangePasswordInput, LoginInput, RegisterInput } from '@kismet/val
 import type { AppContext, RequestMeta } from '../context.js';
 import { AppError } from '../errors.js';
 import { writeAudit } from './audit.js';
+import type { SessionHooks } from './session-hooks.js';
 
 type UserRow = typeof users.$inferSelect;
 type SessionRow = typeof sessions.$inferSelect;
@@ -116,8 +117,16 @@ function policyError(
   );
 }
 
-export function createAuthService(ctx: AppContext) {
+export function createAuthService(ctx: AppContext, hooks?: SessionHooks) {
   const { db, config, email } = ctx;
+  const notifyRevoked = (sessionIds: string[], reason: string) => {
+    if (sessionIds.length === 0) return;
+    try {
+      hooks?.onSessionsRevoked(sessionIds, reason);
+    } catch {
+      // Session revocation must succeed even if a hook fails.
+    }
+  };
   const devMode = config.NODE_ENV !== 'production' && email.transport === 'console';
   const idleTimeoutMs = config.SESSION_IDLE_TIMEOUT_MINUTES * 60 * 1000;
 
@@ -436,6 +445,7 @@ export function createAuthService(ctx: AppContext) {
         .update(sessions)
         .set({ revokedAt: new Date(), revokeReason: 'logout' })
         .where(and(eq(sessions.id, auth.session.id), isNull(sessions.revokedAt)));
+      notifyRevoked([auth.session.id], 'logout');
       await writeAudit(db, {
         actorId: auth.user.id,
         actorRole: auth.user.role,
@@ -469,12 +479,12 @@ export function createAuthService(ctx: AppContext) {
       }
       const passwordHash = await hashPassword(input.newPassword);
       const now = new Date();
-      await db.transaction(async (tx) => {
+      const revokedIds = await db.transaction(async (tx) => {
         await tx
           .update(users)
           .set({ passwordHash, passwordChangedAt: now, updatedAt: now })
           .where(eq(users.id, auth.user.id));
-        await tx
+        const revoked = await tx
           .update(sessions)
           .set({ revokedAt: now, revokeReason: 'password_changed' })
           .where(
@@ -483,8 +493,11 @@ export function createAuthService(ctx: AppContext) {
               ne(sessions.id, auth.session.id),
               isNull(sessions.revokedAt),
             ),
-          );
+          )
+          .returning({ id: sessions.id });
+        return revoked.map((row) => row.id);
       });
+      notifyRevoked(revokedIds, 'password_changed');
       await writeAudit(db, {
         actorId: auth.user.id,
         actorRole: auth.user.role,
@@ -570,7 +583,7 @@ export function createAuthService(ctx: AppContext) {
       policyError(newPassword, { email: user.email, username: user.username });
       const passwordHash = await hashPassword(newPassword);
       const now = new Date();
-      await db.transaction(async (tx) => {
+      const revokedIds = await db.transaction(async (tx) => {
         await tx
           .update(users)
           .set({
@@ -584,11 +597,14 @@ export function createAuthService(ctx: AppContext) {
           .update(passwordResetTokens)
           .set({ usedAt: now })
           .where(eq(passwordResetTokens.id, row.id));
-        await tx
+        const revoked = await tx
           .update(sessions)
           .set({ revokedAt: now, revokeReason: 'password_reset' })
-          .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt)));
+          .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt)))
+          .returning({ id: sessions.id });
+        return revoked.map((row) => row.id);
       });
+      notifyRevoked(revokedIds, 'password_reset');
       await writeAudit(db, {
         actorId: user.id,
         actorRole: user.role,
@@ -643,6 +659,28 @@ export function createAuthService(ctx: AppContext) {
       return { session, user };
     },
 
+    /**
+     * Read-only check used by the realtime gateway: is this session id still usable?
+     * Mirrors the checks in resolveSession without updating lastSeenAt.
+     */
+    async isSessionActive(sessionId: string): Promise<boolean> {
+      const [row] = await db
+        .select({ session: sessions, user: users })
+        .from(sessions)
+        .innerJoin(users, eq(sessions.userId, users.id))
+        .where(eq(sessions.id, sessionId))
+        .limit(1);
+      if (!row) return false;
+      const { session, user } = row;
+      const now = Date.now();
+      if (session.revokedAt) return false;
+      if (session.expiresAt.getTime() <= now) return false;
+      if (session.lastSeenAt.getTime() + idleTimeoutMs <= now) return false;
+      if (user.status !== 'active' || user.deletedAt) return false;
+      const restriction = await activeRestriction(user.id);
+      return restriction === null;
+    },
+
     async listSessions(userId: string, currentSessionId: string): Promise<SessionSummary[]> {
       const rows = await db
         .select()
@@ -681,6 +719,7 @@ export function createAuthService(ctx: AppContext) {
       if (updated.length === 0) {
         throw new AppError(ERROR_CODES.NOT_FOUND, 'Session not found.');
       }
+      notifyRevoked([sessionId], 'user_revoked');
       await writeAudit(db, {
         actorId: userId,
         action: 'auth.session_revoked',
@@ -704,6 +743,10 @@ export function createAuthService(ctx: AppContext) {
         .set({ revokedAt: new Date(), revokeReason: 'revoked_all' })
         .where(and(...conditions))
         .returning({ id: sessions.id });
+      notifyRevoked(
+        updated.map((row) => row.id),
+        'revoked_all',
+      );
       await writeAudit(db, {
         actorId: userId,
         action: 'auth.sessions_revoked_all',
