@@ -1,0 +1,19 @@
+{
+  "name": "@kismet/validation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zod validation schemas shared by the API and web apps. The single source of truth for input rules.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kismet/moderation": "*",
+    "@kismet/shared": "*",
+    "zod": "^4.6.7"
+  }
+}
