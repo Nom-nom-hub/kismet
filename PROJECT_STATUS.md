@@ -16,11 +16,11 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - **Local sandbox checks run and passed**: `npm run format`, `npm run lint` (0 errors, 11
   pre-existing warnings), `npm run typecheck`, `npm run test` (326 tests across all
   workspaces; Phase 9 was 319), `npm run build`. New/changed tests: `apps/api/src/__tests__/
-  production.test.ts` (5: login backoff + hash-only key + clear on success, `/metrics` format
-  + member-data exclusion + token 401/200, cleanup of expired sessions/tokens/notifications/
-  stale logins/expired invitations + idempotency, error-tracker webhook payload without
-  PII), `packages/security` safe log-field tests (+1), database index-audit test (+1, 57
-  tables with `login_attempts` and migration `0009` applied on embedded PostgreSQL).
+production.test.ts` (5: login backoff + hash-only key + clear on success, `/metrics` format
+  - member-data exclusion + token 401/200, cleanup of expired sessions/tokens/notifications/
+    stale logins/expired invitations + idempotency, error-tracker webhook payload without
+    PII), `packages/security` safe log-field tests (+1), database index-audit test (+1, 57
+    tables with `login_attempts` and migration `0009` applied on embedded PostgreSQL).
 - **Load baseline measured**: `npx tsx load/load-smoke.ts --out docs/PHASE10_LOAD_REPORT.json`
   ran all 7 scenarios with 0 errors against real Fastify + Socket.IO + embedded PostgreSQL:
   40 concurrent logins 101.7 req/s (p50 168 ms, p95 314 ms); 300 authenticated reads at
@@ -34,9 +34,17 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
   backed up a migrated + seeded embedded PostgreSQL (57 tables, 104 rows, 5846 bytes gzip),
   restored into a fresh database in one transaction, verified equal counts, and inserted a
   new session row to prove sequences reset.
-- **Push/CI/screenshots**: see the final status line added after the remote push below
-  (Phase 10 code pushed to `main` via the GitHub integration; CI run and screenshot run
-  recorded there). Only `.github/workflows/ci.yml` remains on `main`.
+- **Push/CI/screenshots**: Phase 10 code pushed to `main` at
+  `f21ed14a55ba86e38ed866dec5f45dcb2076347b`. GitHub Actions CI run `50312581944` on
+  `fe081832e085331c356894cbdbf972b7152edb89` passed the Playwright job with all 17 tests
+  (13 existing + 4 new `e2e/a11y-flow.spec.ts` tests); its check job stopped at Prettier
+  for `e2e/screenshots-phase10.ts` and `PROJECT_STATUS.md`, fixed in the follow-up docs
+  commit whose CI run checks format/lint/typecheck/test (326 tests)/build. Screenshots:
+  GitHub Actions run `50312591075` (`Phase 10 screenshots`) ran `npm run screenshots:phase10`
+  and committed six PNGs (three screens at phone 390x844 and laptop 1440x900) plus the
+  README into `docs/screenshots/phase-10/` at commit
+  `63fc87355e76ca06d3afa337b81f5350da0355f9`. Temporary sync and screenshot workflows
+  were removed; `.github/workflows/ci.yml` is the only workflow kept on `main`.
 - **Not run here**: Docker/Compose production topology, Caddy TLS proxy, coturn, LiveKit
   server, real SMTP/TURN/SFU/age-assurance provider, Chromium/Playwright locally (no local
   Chromium; CI runs the Playwright suite including `e2e/a11y-flow.spec.ts`, expected 17

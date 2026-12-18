@@ -56,7 +56,12 @@ async function logIn(page: Page, email: string): Promise<void> {
   await page.getByRole('button', { name: 'Log out' }).waitFor();
 }
 
-async function shot(page: Page, viewportName: string, name: string, fullPage = false): Promise<void> {
+async function shot(
+  page: Page,
+  viewportName: string,
+  name: string,
+  fullPage = false,
+): Promise<void> {
   await page.waitForLoadState('networkidle').catch(() => undefined);
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(250);
