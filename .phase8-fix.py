@@ -12,7 +12,28 @@ new = """         ($1::uuid, 'moderator', 'moderation.case_assigned', 'moderatio
          ($1::uuid, 'moderator', 'moderation.enforce', 'moderation_case', $2::uuid, jsonb_build_object('actionId', ($5::uuid)::text, 'restrictionId', ($6::uuid)::text, 'targetUserId', ($3::uuid)::text, 'type', 'feature_restriction'), now() - interval '3 hours'),
          ($1::uuid, 'moderator', 'restriction.create', 'account_restriction', $6::uuid, jsonb_build_object('userId', ($3::uuid)::text, 'type', 'feature_restriction', 'scopes', jsonb_build_array('messaging', 'discovery')), now() - interval '3 hours'),
          ($3::uuid, 'member', 'appeal.submit', 'appeal', $7::uuid, jsonb_build_object('restrictionId', ($6::uuid)::text, 'caseId', ($2::uuid)::text), now() - interval '90 minutes')"""
-if old not in t:
-    raise SystemExit('old audit SQL block not found')
-p.write_text(t.replace(old, new, 1))
-print('patched screenshot seed SQL')
+if old in t:
+    t = t.replace(old, new, 1)
+
+old_cookie = """  await page.close();
+
+  // Moderator-only views: operational overview without metrics and the role-denied screen.
+  const moderatorPage = await context.newPage();"""
+new_cookie = """  await page.close();
+
+  // Moderator-only views: operational overview without metrics and the role-denied screen.
+  await context.clearCookies();
+  const moderatorPage = await context.newPage();"""
+if old_cookie not in t:
+    raise SystemExit('cookie block not found')
+t = t.replace(old_cookie, new_cookie, 1)
+p.write_text(t)
+print('patched screenshots-admin.ts')
+
+f = Path('e2e/admin-flow.spec.ts')
+s = f.read_text()
+s = s.replace("await expect(page.getByText(APPEAL_CASE_SUMMARY)).toBeVisible();", "await expect(page.getByText(APPEAL_CASE_SUMMARY).first()).toBeVisible();")
+s = s.replace("await expect(page.getByText(APPEAL_RESTRICTION_REASON)).toBeVisible();", "await expect(page.getByText(APPEAL_RESTRICTION_REASON).first()).toBeVisible();")
+s = s.replace("await expect(page.getByText(APPEAL_REASON)).toBeVisible();", "await expect(page.getByText(APPEAL_REASON).first()).toBeVisible();")
+f.write_text(s)
+print('patched admin-flow.spec.ts')
