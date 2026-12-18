@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Clock,
@@ -15,7 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { Avatar, Badge, Button, Panel } from '@kismet/ui';
+import type { AdvancedMatchingPreferenceDto } from '@kismet/shared';
 import type { MatchmakingFiltersPayload, MatchRegionPreference } from '@kismet/realtime';
+import { apiRequest, isApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { assetUrl } from '../lib/api';
 import { useMatch } from '../lib/match-context';
@@ -62,6 +65,24 @@ export function Match() {
   const { me } = useAuth();
   const { state, join, leave, widen, skip, setNotice } = useMatch();
   const [filters, setFilters] = useState<MatchmakingFiltersPayload>(DEFAULT_FILTERS);
+  const queryClient = useQueryClient();
+  const advancedQuery = useQuery({
+    queryKey: ['advanced-matching'],
+    queryFn: () => apiRequest<AdvancedMatchingPreferenceDto>('/api/v1/me/matching/advanced'),
+  });
+  const advancedMutation = useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiRequest<AdvancedMatchingPreferenceDto>('/api/v1/me/matching/advanced', {
+        method: 'PUT',
+        body: { enabled },
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['advanced-matching'], data);
+    },
+    onError: (error) => {
+      setNotice(isApiError(error) ? error.message : 'Could not save the matching preference.');
+    },
+  });
 
   if (!me) return null;
   const { profile } = me;
@@ -254,6 +275,39 @@ export function Match() {
                   </span>
                 </label>
               </fieldset>
+
+              <div className="rounded-lg border border-white/10 bg-ink-850 p-3">
+                <label className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-ember-400"
+                    checked={advancedQuery.data?.enabled ?? false}
+                    disabled={!advancedQuery.data || advancedMutation.isPending}
+                    onChange={(event) => advancedMutation.mutate(event.target.checked)}
+                    data-testid="advanced-matching-toggle"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-cream-100">
+                      Advanced matching (opt-in)
+                    </span>
+                    <span className="mt-0.5 block text-xs text-cream-400">
+                      {advancedQuery.isPending
+                        ? 'Loading preference…'
+                        : advancedQuery.isError
+                          ? 'Could not load this preference.'
+                          : advancedQuery.data.note}
+                    </span>
+                    {advancedQuery.data ? (
+                      <span className="mt-1 block text-xs text-cream-500">
+                        Weights: compatibility {advancedQuery.data.weights.compatibility},
+                        reputation {advancedQuery.data.weights.reputation}, shared interests{' '}
+                        {advancedQuery.data.weights.sharedInterests}. FIFO window:{' '}
+                        {advancedQuery.data.fifoWindow}. Applies only when both people opt in.
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
+              </div>
 
               {interests.length === 0 || languages.length === 0 ? (
                 <p className="mt-4 text-xs text-cream-400">

@@ -15,7 +15,11 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import type { EventListResponse, RecentlyMetListResponse } from '@kismet/shared';
+import type {
+  DailyPromptResponse,
+  EventListResponse,
+  RecentlyMetListResponse,
+} from '@kismet/shared';
 import { formatDateTime } from '../lib/rooms';
 import { Avatar, Badge, Button, Panel, PresenceDot, useToast } from '@kismet/ui';
 import { useAuth } from '../lib/auth';
@@ -257,6 +261,37 @@ function UpcomingEventsSection() {
   );
 }
 
+function DailyPromptSection() {
+  const query = useQuery({
+    queryKey: ['prompt-daily'],
+    queryFn: () => apiRequest<DailyPromptResponse>('/api/v1/prompts/daily'),
+  });
+  return (
+    <section className="mt-8" aria-labelledby="daily-prompt" data-testid="home-daily-prompt">
+      <Panel className="flex flex-col gap-2 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div>
+          <p className="text-xs font-medium tracking-[0.12em] text-iris-300 uppercase">
+            Daily discovery prompt
+          </p>
+          {query.isPending ? (
+            <p className="mt-2 text-sm text-cream-500">Loading today&apos;s question…</p>
+          ) : query.isError ? (
+            <p className="mt-2 text-sm text-danger-300">Could not load today&apos;s prompt.</p>
+          ) : (
+            <p className="mt-2 text-xl text-cream-50">{query.data?.prompt.text}</p>
+          )}
+        </div>
+        <Link
+          to="/prompts"
+          className="shrink-0 text-sm text-ember-400 underline-offset-2 hover:underline"
+        >
+          More icebreakers
+        </Link>
+      </Panel>
+    </section>
+  );
+}
+
 function firstName(displayName: string): string {
   return displayName.trim().split(/\s+/)[0] || displayName;
 }
@@ -453,6 +488,8 @@ export function Home() {
           </Panel>
         </div>
 
+        <DailyPromptSection />
+
         <RecentlyMetSection />
 
         <UpcomingEventsSection />
@@ -481,6 +518,50 @@ export function Home() {
                 <span className="block text-sm font-medium text-cream-100">Events</span>
                 <span className="mt-0.5 block text-xs text-cream-400">
                   RSVP to scheduled room events
+                </span>
+              </span>
+            </Link>
+            <Link to="/circles" className={shortcutClass} data-testid="home-circles-link">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-iris-300">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-cream-100">Circles</span>
+                <span className="mt-0.5 block text-xs text-cream-400">
+                  Small groups with private discussions
+                </span>
+              </span>
+            </Link>
+            <Link to="/activities" className={shortcutClass} data-testid="home-activities-link">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-tide-300">
+                <Sparkles className="size-4" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-cream-100">Activities</span>
+                <span className="mt-0.5 block text-xs text-cream-400">
+                  Community activities and favorites
+                </span>
+              </span>
+            </Link>
+            <Link to="/interests" className={shortcutClass} data-testid="home-interests-link">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-ember-400">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-cream-100">By interest</span>
+                <span className="mt-0.5 block text-xs text-cream-400">
+                  People, rooms and circles that match
+                </span>
+              </span>
+            </Link>
+            <Link to="/reputation" className={shortcutClass} data-testid="home-reputation-link">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-tide-300">
+                <ShieldCheck className="size-4" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-cream-100">Reputation</span>
+                <span className="mt-0.5 block text-xs text-cream-400">
+                  See what earned your participation points
                 </span>
               </span>
             </Link>

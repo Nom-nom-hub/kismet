@@ -278,6 +278,8 @@ export const matchmakingPreferences = pgTable(
     allowInterestMatching: boolean('allow_interest_matching').notNull().default(true),
     allowLanguageMatching: boolean('allow_language_matching').notNull().default(true),
     regionPreference: regionPreferenceEnum('region_preference').notNull().default('any'),
+    /** Opt-in advanced matching weights (Phase 9). Off by default; both members must opt in. */
+    advancedMatchingEnabled: boolean('advanced_matching_enabled').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('matchmaking_preferences_region_idx').on(t.regionPreference)],

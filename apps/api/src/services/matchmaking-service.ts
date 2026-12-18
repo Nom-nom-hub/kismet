@@ -5,6 +5,7 @@ import {
   blocks,
   calls,
   interests,
+  matchmakingPreferences,
   matchmakingQueue,
   matchmakingSkips,
   matches,
@@ -15,6 +16,8 @@ import {
   type Database,
 } from '@kismet/database';
 import {
+  ADVANCED_FIFO_WINDOW,
+  DEFAULT_MATCH_PREFERENCES,
   MATCHMAKING_LOCK_KEY,
   areFiltersCompatible,
   avoidanceTier,
@@ -27,8 +30,11 @@ import {
   outcomeToMatchStatus,
   passesFiltersForSide,
   relaxFilters,
+  reputationScore,
+  scoreAdvancedCompatibility,
   scoreCompatibility,
   selectFifoMatch,
+  sharedInterestScore,
   type MatchOutcome,
   type PreferenceProfile,
   type QueueCandidate,
@@ -39,6 +45,7 @@ import type {
   MatchmakingStatusPayload,
 } from '@kismet/realtime';
 import type { CallRow } from './call-service.js';
+import { awardCompletedMatchEvents, ensureReputationEvents } from './reputation-service.js';
 
 export type MatchmakingErrorCode =
   | 'ALREADY_QUEUED'
@@ -608,6 +615,63 @@ export function createMatchmakingService(deps: MatchmakingServiceDeps) {
       });
     }
 
+    // 4. Phase 9 opt-in advanced matching: only pairs where both members opted in are
+    // reordered, and only within the oldest FIFO window. Reputation is positive-only.
+    const advancedIds = [attempt.meId, ...eligibleQueue.map((row) => row.userId)];
+    const prefRows = await tx
+      .select({
+        userId: matchmakingPreferences.userId,
+        enabled: matchmakingPreferences.advancedMatchingEnabled,
+      })
+      .from(matchmakingPreferences)
+      .where(inArray(matchmakingPreferences.userId, advancedIds));
+    const advancedOptIn = new Set(prefRows.filter((row) => row.enabled).map((row) => row.userId));
+    const myAdvanced = advancedOptIn.has(attempt.meId);
+    const reputationByUser = new Map<string, number>();
+    if (myAdvanced) {
+      const optedInIds = [attempt.meId, ...eligibleQueue.map((row) => row.userId)].filter((id) =>
+        advancedOptIn.has(id),
+      );
+      for (const id of optedInIds) await ensureReputationEvents(tx, id);
+      const pointRows = rowsOf<{ userId: string; points: number }>(
+        await tx.execute(sql`
+          select user_id as "userId", coalesce(sum(points), 0)::int as points
+          from reputation_events
+          where user_id in (${sql.join(
+            optedInIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+          group by user_id
+        `),
+      );
+      for (const row of pointRows) reputationByUser.set(row.userId, Number(row.points));
+    }
+    const meProfile = toProfile(attempt.meSnapshot);
+    const mySlugs = attempt.meSnapshot.interests.map((interest) => interest.slug);
+    const myReputation = reputationScore(reputationByUser.get(attempt.meId) ?? 0);
+    const rank = myAdvanced
+      ? (profile: MemberSnapshot): number | null => {
+          if (!advancedOptIn.has(profile.userId)) return null;
+          const base = scoreCompatibility(
+            meProfile,
+            toProfile(profile),
+            DEFAULT_MATCH_PREFERENCES,
+            now,
+          );
+          const shared = sharedInterestScore(
+            mySlugs,
+            profile.interests.map((interest) => interest.slug),
+          );
+          const reputation =
+            (myReputation + reputationScore(reputationByUser.get(profile.userId) ?? 0)) / 2;
+          return scoreAdvancedCompatibility({
+            compatibility: base.score,
+            sharedInterests: shared,
+            reputation,
+          });
+        }
+      : undefined;
+
     const winner = selectFifoMatch(
       { profile: attempt.meSnapshot, filters: attempt.meFilters },
       candidates,
@@ -621,6 +685,7 @@ export function createMatchmakingService(deps: MatchmakingServiceDeps) {
         },
         isCompatible: (a, filtersA, b, filtersB) =>
           areFiltersCompatible(toProfile(a), filtersA, toProfile(b), filtersB, now),
+        ...(rank ? { rank, rankWindow: ADVANCED_FIFO_WINDOW } : {}),
       },
     );
     if (!winner) return null;
@@ -913,7 +978,10 @@ export function createMatchmakingService(deps: MatchmakingServiceDeps) {
         })
         .where(and(eq(matches.id, matchId), eq(matches.status, 'active')))
         .returning();
-      if (row) return { row, changed: true };
+      if (row) {
+        if (outcome === 'completed') await awardCompletedMatchEvents(db, row);
+        return { row, changed: true };
+      }
       const existing = await db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
       return existing[0] ? { row: existing[0], changed: false } : null;
     },
@@ -929,6 +997,7 @@ export function createMatchmakingService(deps: MatchmakingServiceDeps) {
         })
         .where(and(eq(matches.callId, callId), eq(matches.status, 'active')))
         .returning();
+      if (row && outcome === 'completed') await awardCompletedMatchEvents(db, row);
       return row ?? null;
     },
 

@@ -27,6 +27,7 @@ import {
   roomVisibilityEnum,
   rsvpStatusEnum,
 } from './enums.js';
+import { circles } from './advanced.js';
 import { users } from './identity.js';
 
 export const communities = pgTable(
@@ -82,6 +83,8 @@ export const rooms = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     communityId: uuid('community_id').references(() => communities.id, { onDelete: 'set null' }),
+    /** Linked circle (Phase 9). Rooms and events can belong to one small circle. */
+    circleId: uuid('circle_id').references(() => circles.id, { onDelete: 'set null' }),
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
     hostId: uuid('host_id').references(() => users.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
@@ -121,6 +124,7 @@ export const rooms = pgTable(
     index('rooms_visibility_status_idx').on(t.visibility, t.status),
     index('rooms_scheduled_idx').on(t.status, t.scheduledStartAt),
     index('rooms_community_idx').on(t.communityId),
+    index('rooms_circle_idx').on(t.circleId),
     index('rooms_expiry_idx').on(t.expiresAt),
     index('rooms_discovery_idx').on(t.visibility, t.status, t.category),
     check('rooms_slug_format', sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{1,79}$'`),
@@ -246,6 +250,7 @@ export const events = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     communityId: uuid('community_id').references(() => communities.id, { onDelete: 'set null' }),
+    circleId: uuid('circle_id').references(() => circles.id, { onDelete: 'set null' }),
     roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'set null' }),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
@@ -266,6 +271,7 @@ export const events = pgTable(
   (t) => [
     index('events_starts_status_idx').on(t.startsAt, t.status),
     index('events_community_idx').on(t.communityId),
+    index('events_circle_idx').on(t.circleId),
     index('events_room_idx').on(t.roomId),
     index('events_reminder_idx')
       .on(t.startsAt)

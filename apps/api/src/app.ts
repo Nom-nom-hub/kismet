@@ -52,6 +52,9 @@ import { createTrustService } from './services/trust-service.js';
 import { createAdminAuthService } from './services/admin-auth-service.js';
 import { createAdminService } from './services/admin-service.js';
 import { registerAdminAuthPlugin } from './plugins/admin-auth.js';
+import { registerAdvancedRoutes } from './routes/advanced.js';
+import { createAdvancedService } from './services/advanced-service.js';
+import { createReputationService } from './services/reputation-service.js';
 
 export interface BuildAppOptions {
   config: ServerConfig;
@@ -292,6 +295,9 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
       : {}),
   });
 
+  const reputationService = createReputationService({ db });
+  const advancedService = createAdvancedService({ ctx, social: socialService });
+
   const adminAuthService = createAdminAuthService(ctx);
   const adminService = createAdminService({
     ctx,
@@ -318,6 +324,7 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await registerRoomsRoutes(app, { ctx, roomsService });
   await registerEventsRoutes(app, { ctx, eventsService });
   await registerNotificationRoutes(app, { notificationService });
+  await registerAdvancedRoutes(app, { ctx, advancedService, reputationService });
   await registerFileRoutes(app, { ctx });
   await registerDevRoutes(app, { ctx });
   await registerRtcRoutes(app, { ctx });

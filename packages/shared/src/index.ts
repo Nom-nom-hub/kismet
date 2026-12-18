@@ -7,3 +7,4 @@ export * from './social.js';
 export * from './rooms.js';
 export * from './safety.js';
 export * from './admin.js';
+export * from './advanced.js';

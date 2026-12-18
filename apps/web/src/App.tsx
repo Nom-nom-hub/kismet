@@ -38,6 +38,12 @@ import { ProfileSettings } from './pages/settings/ProfileSettings';
 import { SessionsSettings } from './pages/settings/SessionsSettings';
 import { SettingsLayout } from './pages/settings/SettingsLayout';
 import { SafetyCentre } from './pages/SafetyCentre';
+import { Circles } from './pages/Circles';
+import { CircleDetail } from './pages/CircleDetail';
+import { Interests } from './pages/Interests';
+import { Reputation } from './pages/Reputation';
+import { Prompts } from './pages/Prompts';
+import { Activities } from './pages/Activities';
 
 function FullPageLoading() {
   return (
@@ -174,6 +180,12 @@ export function App() {
                 { path: '/messages', element: <Messages /> },
                 { path: '/notifications', element: <Notifications /> },
                 { path: '/safety', element: <SafetyCentre /> },
+                { path: '/circles', element: <Circles /> },
+                { path: '/circles/:id', element: <CircleDetail /> },
+                { path: '/interests', element: <Interests /> },
+                { path: '/reputation', element: <Reputation /> },
+                { path: '/prompts', element: <Prompts /> },
+                { path: '/activities', element: <Activities /> },
               ].map((item) => (
                 <Route
                   key={item.path}

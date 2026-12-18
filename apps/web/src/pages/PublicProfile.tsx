@@ -383,6 +383,23 @@ function ProfileView({
             ) : (
               <p className="mt-3 text-sm text-cream-500">No interests listed yet.</p>
             )}
+            {profile.sharedInterests && profile.sharedInterests.length > 0 ? (
+              <div
+                className="mt-4 rounded-md border border-iris-400/30 bg-iris-500/10 p-3"
+                data-testid="shared-interests"
+              >
+                <p className="text-xs font-medium tracking-wide text-iris-200 uppercase">
+                  You both like
+                </p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {profile.sharedInterests.map((interest) => (
+                    <li key={interest.id}>
+                      <Badge tone="iris">{interest.name}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </Panel>
 
           <Panel className="p-5 sm:p-6">

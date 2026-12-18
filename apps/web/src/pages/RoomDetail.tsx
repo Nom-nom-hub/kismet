@@ -44,6 +44,7 @@ import { useAuth } from '../lib/auth';
 import { useSocialEvents, useSocialRealtime } from '../lib/social';
 import { GroupVideoPanel } from '../components/GroupVideoPanel';
 import { RoomChat } from '../components/RoomChat';
+import { PromptDeck } from '../components/PromptDeck';
 import { SafetyReportDialog } from '../components/SafetyReportDialog';
 import {
   defaultEventStartInput,
@@ -1287,6 +1288,7 @@ export function RoomDetail() {
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
         <div className="flex flex-col gap-5">
           <GroupVideoPanel room={room} />
+          <PromptDeck deckSlug="room-icebreakers" title="Room icebreakers" />
           <RoomChat room={room} />
           <RoomEventsPanel room={room} />
         </div>

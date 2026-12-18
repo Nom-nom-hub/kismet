@@ -57,7 +57,7 @@ describe('migrations', () => {
       "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
     );
     const tables = result.rows.map((row) => row.table_name);
-    expect(tables).toHaveLength(41);
+    expect(tables).toHaveLength(56);
     expect(tables).toEqual(
       expect.arrayContaining([
         'users',
@@ -97,6 +97,21 @@ describe('migrations', () => {
         'appeals',
         'age_assurance_checks',
         'admin_sessions',
+        'circles',
+        'circle_members',
+        'circle_join_requests',
+        'circle_invitations',
+        'circle_posts',
+        'circle_post_replies',
+        'reputation_events',
+        'conversation_feedback',
+        'member_badges',
+        'prompt_decks',
+        'prompts',
+        'conversation_preferences',
+        'community_activities',
+        'activity_favorites',
+        'language_exchange_preferences',
       ]),
     );
   });

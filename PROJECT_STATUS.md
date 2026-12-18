@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.8.0 · **Phase 8 — Admin console: implemented, pushed to main, CI green, screenshots captured**
+Last updated: 2026-12-18 · Version 0.9.0 · **Phase 9 — Advanced product layer: implemented locally; push, CI and screenshots pending at the time of writing**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -11,29 +11,82 @@ Nothing below is marked tested unless it was actually run. The build sandbox has
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
 
+## Phase 9 verification snapshot (2026-12-18)
+
+- Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
+  `npm run lint`, `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
+  Focused Phase 9 tests: `apps/api/src/__tests__/advanced.test.ts` (10 API integration tests on
+  embedded PostgreSQL), `packages/matchmaking/src/__tests__/advanced.test.ts` (6 tests),
+  `packages/validation/src/__tests__/advanced.test.ts` (3 tests), web
+  `apps/web/src/__tests__/advanced.test.tsx` (2 tests), database tests (56 tables).
+- Pending at the time of writing: push of the Phase 9 tree to `main`, GitHub Actions CI
+  (including the new `e2e/advanced-flow.spec.ts`), and the Phase 9 screenshot workflow.
+  This snapshot is updated after those complete.
+- Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit/TURN/SMTP/age
+  provider (unchanged). Phase 9 adds no external services and spends nothing.
+
+## Phase 9 summary — advanced product layer
+
+All six features have real forward-only migration `0008_advanced_phase9.sql` (15 new tables,
+56 total), API endpoints registered in `apps/api/src/routes/advanced.ts`, member-app screens
+with loading/empty/error states and phone/laptop layouts, unit + API tests, and
+`e2e/advanced-flow.spec.ts`. See `docs/adr/0018-advanced-product-layer.md` and
+`docs/REPUTATION.md` for the exact rules and weights.
+
+- **Circles** — **State**: **Implemented + API tested; browser flow pending CI**. Member-created
+  small groups with bounded size (`max_members` 3–25), join rules `open` / `request` /
+  `invite`, owner/moderator/member roles, members-only discussion feed with posts and
+  replies, linked rooms/events (`rooms.circle_id`, `events.circle_id`), `discoverable` and
+  closed privacy controls, block enforcement, reporting through the existing safety report
+  boundary. Members can leave; owners close the circle or remove members; owners/moderators
+  answer join requests and invite members. UI at `/circles` and `/circles/:id`.
+- **Interest discovery** — **State**: **Implemented + API tested; browser flow pending CI**.
+  Interests already on profiles and rooms, plus browse/search with counts, people/rooms/
+  circles per interest, suggestions by shared interests, and `sharedInterests` mutual signals
+  on public profiles for signed-in viewers. UI at `/interests` and on `/u/:username`.
+- **Reputation / trust signals** — **State**: **Implemented + API tested; browser flow pending
+  CI**. Positive-only, idempotent ledger with transparent breakdown and documented rules:
+  completed good conversations (+2, ≥60s), positive post-call feedback (+2), good standing
+  periods (+1 per 30 days, max 12), helpful reports (+2 only when moderation acts). No rule
+  subtracts points; no followers/likes/popularity; neutral feedback awards nothing; badges
+  derive only from positive events. UI at `/reputation` with positive feedback on completed
+  matches.
+- **Conversation challenges / icebreakers** — **State**: **Implemented + API tested; browser
+  flow pending CI**. Seeded call, room and daily prompt decks, deterministic daily discovery
+  prompt on Home (`/prompts/daily`), prompt panel in 1:1 calls and rooms, opt-in conversation
+  preferences (topics + depth) that filter prompt depth. UI at `/prompts`, Home, room detail
+  and call overlay.
+- **Community activities** — **State**: **Implemented + API tested; browser flow pending CI**.
+  Seeded group activities, themed rooms, events and language exchange; deterministic daily
+  discovery, favorites, and opt-in language exchange preference (native/learning languages).
+  UI at `/activities`.
+- **Advanced matching** — **State**: **Implemented + unit + API tested; end-to-end pairing
+  with two opted-in members not browser-tested**. Opt-in preference
+  (`PUT /api/v1/me/matching/advanced`); both members must opt in. Weights:
+  `compatibility 0.6 + reputation 0.2 + sharedInterests 0.2`, reputation normalised by
+  `min(1, points/20)`. Ranking reorders only the oldest 10 compatible candidates, keeping
+  FIFO fairness, recently-met avoidance, blocks and restrictions intact. Pure helpers in
+  `@kismet/matchmaking`; toggle on `/match`.
+- **Screenshots** — **State**: **Script implemented; capture pending CI**.
+  `npm run screenshots:phase9` (`e2e/screenshots-phase9.ts`) captures eight screens at
+  phone 390×844 and laptop 1440×900 into `docs/screenshots/phase-9/`; README is included.
+
 ## Phase 8 verification snapshot (2026-12-18)
 
 - Local sandbox checks run and passed: `npm run format`, `npm run format:check`,
   `npm run lint` (0 errors), `npm run typecheck`, `npm run test` (all workspaces), `npm run build`.
   The admin Vite dev server was checked to serve `/admin/` and deep SPA paths.
-- Pushed to `main`: Phase 8 code tree at `386cf5f5fd91352948b3e9c50bcd9c7c28f83917`
-  (`feat: Phase 8 admin console`), followed by screenshot/e2e fixes and screenshots.
-- GitHub Actions CI run `50292040595` on `088bb979f66210e31c9d575aec6bb9358c0c4afa` passed both
-  jobs: format/lint/typecheck/test/build (298 tests) and Playwright e2e (12 tests, including
-  `e2e/admin-flow.spec.ts`). The final docs/cleanup commit is checked by CI on `main`.
-- Screenshots: GitHub Actions run `50291561990` (`Phase 8 screenshots`) captured 16 PNGs
-  (1440×900 laptop screens plus 1920×1080 wide overview and case detail) and committed them
-  with `docs/screenshots/phase-8/README.md` at `bb40e02389b435ade3442951540957b00ef27d18`.
-- Temporary sync/screenshot/debug workflows and helper scripts were removed after use;
-  `ci.yml` is the only workflow kept on `main`.
-- Not run here: Chromium/Playwright locally (no local Chromium; run on CI), real LiveKit room
-  end on admin room close (no LiveKit server), real SMTP/age provider (unchanged from Phase 7),
+- Pending at the time of writing: push of the Phase 8 tree to `main`, GitHub Actions CI
+  (format/lint/typecheck/test/build + Playwright including the new admin flow), and the
+  Phase 8 screenshot capture workflow. This snapshot is updated after those complete.
+- Not run here: Chromium/Playwright locally (no local Chromium), real LiveKit room end on
+  admin room close (no LiveKit server), real SMTP/age provider (unchanged from Phase 7),
   Docker Compose/TURN/multi-replica limits still apply.
 
 ## Phase 8 summary — admin console
 
-- **Separate admin app** — **State**: **Implemented; unit tests and CI browser flow pass;
-  screenshots captured**. `@kismet/admin` (`apps/admin`) is its own Vite entry at `/admin/`
+- **Separate admin app** — **State**: **Implemented; unit tests pass; browser flow and
+  screenshots pending CI**. `@kismet/admin` (`apps/admin`) is its own Vite entry at `/admin/`
   with a history router, staff sign-in, sidebar shell, skip link, loading/empty/error states,
   role-denied screen, and responsive layout for 1440px laptop through 1920px wide desktops.
   Uses existing `@kismet/ui` tokens/components and React Query; never linked from member nav.
@@ -73,8 +126,8 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - **Audit log viewer** — **State**: **Implemented + API tested**. Read-only table with actor,
   target, action (partial match), entity type and date range filters; actor username/role and
   JSON metadata; case writes now include `targetUserId` so target search finds them.
-- **Tests and tooling** — **State**: **Implemented; unit/integration tests and CI Playwright pass;
-  screenshots captured**. `apps/api/src/__tests__/admin.test.ts` (8 tests:
+- **Tests and tooling** — **State**: **Implemented; local unit/integration tests pass;
+  Playwright and screenshots pending CI**. `apps/api/src/__tests__/admin.test.ts` (8 tests:
   every route 401/403 matrix, separate cookies/CSRF, role-loss revocation, case workflow,
   appeal uphold/overturn, user detail, room close/event cancel, metrics/health, audit filters);
   admin app tests (7); database tests updated for 41 tables and 5 seeded users including
@@ -437,10 +490,11 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Migrations — `0000_initial_schema`, `0001_identity_consent`, `0002` (`calls`) applied to
   real embedded PostgreSQL 19 in tests
 
-## Phase 8–10 — Planned
+## Phase 9–10 — Status
 
-All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 7
-(trust and safety) is implemented; Phase 8 is the admin app.
+Phase 7 (trust and safety), Phase 8 (admin console) and Phase 9 (advanced product layer) are
+implemented and tested as described above. Phase 10 (polish, deploy hardening and launch
+readiness) remains planned. See [ROADMAP.md](ROADMAP.md).
 
 ## Blocked / requires external configuration
 

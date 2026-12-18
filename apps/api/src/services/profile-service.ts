@@ -358,6 +358,17 @@ export function createProfileService(ctx: AppContext) {
         loadInterests(db, user.id),
       ]);
 
+      // Phase 9: mutual-interest signal for signed-in viewers of other profiles.
+      let sharedInterests: InterestOption[] = [];
+      if (viewerId && !isSelf) {
+        const viewerRows = await db
+          .select({ interestId: userInterests.interestId })
+          .from(userInterests)
+          .where(eq(userInterests.userId, viewerId));
+        const viewerSet = new Set(viewerRows.map((row) => row.interestId));
+        sharedInterests = memberInterests.filter((interest) => viewerSet.has(interest.id));
+      }
+
       let onlineStatus: 'online' | 'offline' | null = null;
       if (profile.showOnlineStatus && (viewerId || isSelf)) {
         const lastActive = user.lastActiveAt?.getTime() ?? 0;
@@ -375,6 +386,7 @@ export function createProfileService(ctx: AppContext) {
         socialLinks: profile.socialLinks,
         languages,
         interests: memberInterests,
+        sharedInterests,
         memberSince: user.createdAt.toISOString(),
         onlineStatus,
         visibility: profile.visibility,

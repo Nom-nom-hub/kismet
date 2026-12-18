@@ -28,6 +28,7 @@
     "test:e2e": "playwright test",
     "screenshots": "tsx e2e/screenshots.ts",
     "screenshots:admin": "tsx e2e/screenshots-admin.ts",
+    "screenshots:phase9": "tsx e2e/screenshots-phase9.ts",
     "stack:local": "tsx e2e/serve.ts",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "db:generate": "npm run db:generate -w @kismet/database",

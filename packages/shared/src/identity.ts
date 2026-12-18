@@ -93,6 +93,8 @@ export interface PublicProfile {
   socialLinks: SocialLink[];
   languages: string[];
   interests: InterestOption[];
+  /** Interests the signed-in viewer also has. Empty for guests and for your own profile. */
+  sharedInterests?: InterestOption[];
   memberSince: string;
   onlineStatus: 'online' | 'offline' | null;
   visibility: ProfileVisibility;

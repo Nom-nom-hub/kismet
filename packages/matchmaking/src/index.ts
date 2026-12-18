@@ -382,6 +382,13 @@ export function selectFifoMatch<T>(
     widenAfterMs: number;
     avoidance?: AvoidanceOptions;
     isCompatible?: (a: T, filtersA: MatchFilters, b: T, filtersB: MatchFilters) => boolean;
+    /**
+     * Optional opt-in ranking score (Phase 9). Return null when the candidate is not
+     * eligible for advanced ranking. Only the oldest `rankWindow` compatible candidates
+     * are reordered; ties keep FIFO order.
+     */
+    rank?: (candidate: T) => number | null;
+    rankWindow?: number;
   },
 ): { candidate: QueueCandidate<T>; widened: boolean } | null {
   const avoidance = options.avoidance ?? DEFAULT_AVOIDANCE;
@@ -409,10 +416,88 @@ export function selectFifoMatch<T>(
     if (time !== 0) return time;
     return a.candidate.joinedSeq - b.candidate.joinedSeq;
   });
-  const winner = pool[0]!;
+  let winner = pool[0]!;
+  if (options.rank && pool.length > 1) {
+    const windowSize = Math.max(
+      1,
+      Math.min(options.rankWindow ?? ADVANCED_FIFO_WINDOW, pool.length),
+    );
+    let best: RatedCandidate<T> | null = null;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const rated of pool.slice(0, windowSize)) {
+      const score = options.rank(rated.candidate.profile);
+      if (score === null || !Number.isFinite(score)) continue;
+      if (score > bestScore) {
+        bestScore = score;
+        best = rated;
+      }
+    }
+    if (best) winner = best;
+  }
   const waited = now.getTime() - winner.candidate.joinedAt.getTime();
   const widened = effectiveFilters(winner.candidate.filters, waited, options.widenAfterMs).widened;
   return { candidate: winner.candidate, widened };
+}
+
+/**
+ * Phase 9 opt-in advanced matching weights. Applied only when both members chose
+ * advanced matching in their matchmaking preferences. Weights sum to 1.
+ *
+ * - compatibility: the existing Phase 4 score (interests, language, topic, region)
+ * - reputation: average of both members' positive-only reputation, normalised 0..1
+ * - sharedInterests: Jaccard overlap of the two profiles' interest slugs
+ *
+ * Reputation can never lower a base compatibility score to zero, and no signal is
+ * negative: the score is always between 0 and 1. Blocks, recently-met avoidance and
+ * FIFO fairness are unchanged; ranking only reorders the oldest `ADVANCED_FIFO_WINDOW`
+ * compatible candidates, so nobody waits indefinitely behind newer joins.
+ */
+export const ADVANCED_MATCH_WEIGHTS = {
+  compatibility: 0.6,
+  reputation: 0.2,
+  sharedInterests: 0.2,
+} as const;
+
+/** Maximum number of oldest compatible candidates reordered by advanced weights. */
+export const ADVANCED_FIFO_WINDOW = 10;
+
+/** Reputation points at which the normalised reputation signal reaches 1. */
+export const REPUTATION_SCORE_CAP = 20;
+
+export interface AdvancedScoreInput {
+  /** Base compatibility score from scoreCompatibility (0..1). */
+  compatibility: number;
+  /** Jaccard overlap of shared interest slugs (0..1). */
+  sharedInterests: number;
+  /** Pair reputation: average of both members' normalised reputation (0..1). */
+  reputation: number;
+}
+
+/** Normalises positive reputation points to 0..1 (never negative). */
+export function reputationScore(points: number): number {
+  if (!Number.isFinite(points) || points <= 0) return 0;
+  return Math.round(Math.min(1, points / REPUTATION_SCORE_CAP) * 1000) / 1000;
+}
+
+/** Jaccard overlap of two interest lists (0..1). */
+export function sharedInterestScore(a: readonly string[], b: readonly string[]): number {
+  const setA = new Set(normalizeTags(a));
+  const setB = new Set(normalizeTags(b));
+  const union = new Set([...setA, ...setB]);
+  if (union.size === 0) return 0;
+  let shared = 0;
+  for (const item of setA) if (setB.has(item)) shared += 1;
+  return Math.round((shared / union.size) * 1000) / 1000;
+}
+
+/** Symmetric opt-in advanced score. Clamps inputs and output to 0..1. */
+export function scoreAdvancedCompatibility(input: AdvancedScoreInput): number {
+  const clamp = (value: number) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
+  const raw =
+    ADVANCED_MATCH_WEIGHTS.compatibility * clamp(input.compatibility) +
+    ADVANCED_MATCH_WEIGHTS.reputation * clamp(input.reputation) +
+    ADVANCED_MATCH_WEIGHTS.sharedInterests * clamp(input.sharedInterests);
+  return Math.round(clamp(raw) * 1000) / 1000;
 }
 
 export interface QueueEstimate {

@@ -224,6 +224,42 @@ export const rsvpStatusEnum = pgEnum('rsvp_status', [
   'cancelled',
 ]);
 
+export const circleJoinPolicyEnum = pgEnum('circle_join_policy', ['open', 'request', 'invite']);
+
+export const circleMemberRoleEnum = pgEnum('circle_member_role', ['owner', 'moderator', 'member']);
+
+export const circleStatusEnum = pgEnum('circle_status', ['active', 'closed']);
+
+export const circleJoinRequestStatusEnum = pgEnum('circle_join_request_status', [
+  'pending',
+  'approved',
+  'rejected',
+  'cancelled',
+]);
+
+export const circleInvitationStatusEnum = pgEnum('circle_invitation_status', [
+  'pending',
+  'accepted',
+  'declined',
+  'revoked',
+]);
+
+export const promptDepthEnum = pgEnum('prompt_depth', ['light', 'medium', 'deep']);
+
+export const communityActivityKindEnum = pgEnum('community_activity_kind', [
+  'themed_room',
+  'group_activity',
+  'language_exchange',
+  'event',
+]);
+
+export const reputationEventKindEnum = pgEnum('reputation_event_kind', [
+  'conversation_completed',
+  'positive_feedback',
+  'good_standing',
+  'helpful_report',
+]);
+
 export const notificationTypeEnum = pgEnum('notification_type', [
   'friend_request',
   'friend_accepted',

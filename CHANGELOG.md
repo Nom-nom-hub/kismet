@@ -4,6 +4,48 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.9.0] — 2026-12-18 — Phase 9: Advanced product layer
+
+### Added
+
+- **Circles**: small member-created groups (bounded size 3–25), open/request/invite join
+  rules, owner/moderator/member roles, members-only discussion feed with posts and replies,
+  linked rooms and events, privacy controls (discoverable flag, closed circles), block
+  enforcement and reporting through the existing safety boundary. API under `/api/v1/circles`
+  and `/api/v1/circle-invitations/:id/*`; migration tables `circles`, `circle_members`,
+  `circle_join_requests`, `circle_invitations`, `circle_posts`, `circle_post_replies`, plus
+  nullable `circle_id` on rooms and events.
+- **Interest discovery**: browse/search interests with member and room counts, people/rooms/
+  circles for an interest, suggestions by shared interests, and `sharedInterests` mutual
+  signals on public profiles. API under `/api/v1/discovery/interests`, `/discovery/interests/:slug`,
+  `/discovery/suggestions`.
+- **Positive-only reputation and badges**: transparent breakdown with exact documented rules
+  (completed good conversations, positive post-call feedback, good standing over time,
+  helpful reports), idempotent positive-only ledger, opt-in feedback on completed matches,
+  badges derived only from positive events. API `/api/v1/me/reputation`,
+  `/api/v1/reputation/matches`, `/api/v1/reputation/feedback`. See `docs/REPUTATION.md` and
+  `docs/adr/0018-advanced-product-layer.md`.
+- **Conversation prompts and preferences**: seeded call, room and daily prompt decks, daily
+  discovery prompt on home, prompt panels inside 1:1 calls and rooms, opt-in conversation
+  preferences (topics + depth). API `/api/v1/prompts/daily`, `/api/v1/prompts/decks`,
+  `/api/v1/me/conversation-preferences`.
+- **Community activities**: seeded group activities, themed rooms, events and language
+  exchange catalog, deterministic daily discovery, favorites, and opt-in language exchange
+  preference. API `/api/v1/activities`, `/api/v1/activities/daily`,
+  `/api/v1/activities/:id/favorite`, `/api/v1/me/language-exchange`.
+- **Advanced matching (opt-in)**: `ADVANCED_MATCH_WEIGHTS = { compatibility: 0.6,
+reputation: 0.2, sharedInterests: 0.2 }` applied only when both members opt in, ranking
+  only the oldest 10 compatible candidates so FIFO fairness, recently-met avoidance and
+  blocks stay intact. API `/api/v1/me/matching/advanced`; pure helpers and tests in
+  `@kismet/matchmaking`.
+- **Member app screens**: `/circles`, `/circles/:id`, `/interests`, `/reputation`, `/prompts`,
+  `/activities`, daily prompt card on Home, advanced matching toggle on Match, shared-interest
+  signals on public profiles, nav links, loading/empty/error states and responsive layouts.
+- **Tests**: `apps/api/src/__tests__/advanced.test.ts` (10 integration tests on embedded
+  PostgreSQL), matchmaking advanced weight/FIFO tests, validation schema tests, web
+  `PromptDeck` component tests, `e2e/advanced-flow.spec.ts`, and
+  `e2e/screenshots-phase9.ts` (`npm run screenshots:phase9`).
+
 ## [0.8.0] — 2026-12-18 — Phase 8: Admin console
 
 ### Added

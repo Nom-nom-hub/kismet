@@ -31,8 +31,9 @@ Run one workspace: `npm run test -w @kismet/ui`, `npm run test -w @kismet/api`, 
   and waits for API + web + admin, then `global-teardown.ts` stops child processes and the
   database. It needs Playwright's Chromium and its system libraries
   (`npx playwright install --with-deps chromium`).
-- `npm run screenshots` (`e2e/screenshots.ts`) boots the same stack and captures the Phase 2
-  screens at 390 x 844 and 1440 x 900 into `docs/screenshots/phase-2/`.
+- `npm run screenshots` (`e2e/screenshots.ts`) boots the same stack and captures the member
+  screens; `npm run screenshots:admin` (`e2e/screenshots-admin.ts`) captures the admin console
+  screens at 1440×900 plus 1920×1080 wide views into `docs/screenshots/phase-8/`.
 - The local stack has no TURN relay, so it sets `ICE_TRANSPORT_POLICY=all` with empty
   `STUN_URLS`/`TURN_URLS`. The product default is `relay`; relayed calls need a TURN server.
 
@@ -292,7 +293,7 @@ Not run / requires external setup:
 
 - Real age-assurance provider (no provider configured; `AGE_ASSURANCE_PROVIDER=none` is the
   honest default; the test adapter is covered by integration tests).
-- Moderator/admin UI (Phase 8; moderator API covered by integration tests).
+- Moderator/admin UI (delivered in Phase 8 below).
 - Local Chromium/Playwright (runs on GitHub Actions).
 
 ## Phase 8 — admin console
@@ -327,6 +328,14 @@ paths and `/admin/metrics` with the SPA entry. Chromium/Playwright could not run
   seeded case mutations are cleaned up in `finally`.
 - `npm run screenshots:admin` writes Phase 8 screens to `docs/screenshots/phase-8/` at
   1440×900 plus 1920×1080 wide overview and case detail views.
+- Phase 9 advanced product tests: `apps/api/src/__tests__/advanced.test.ts` (circles join
+  rules/roles/feed/privacy/blocks/linking/reporting, interest discovery and mutual signals,
+  reputation breakdown/feedback/badges/good standing/helpful reports, prompts and
+  preferences, activities/favorites/language exchange, advanced matching preference),
+  `packages/matchmaking/src/__tests__/advanced.test.ts` (weights, normalization, FIFO window,
+  avoidance), `packages/validation/src/__tests__/advanced.test.ts`, web
+  `apps/web/src/__tests__/advanced.test.tsx` (PromptDeck loading/cycling/error), Playwright
+  `e2e/advanced-flow.spec.ts` and `npm run screenshots:phase9` → `docs/screenshots/phase-9/`.
 
 Not run / requires external setup:
 

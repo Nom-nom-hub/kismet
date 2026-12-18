@@ -67,6 +67,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     { label: 'Discover', href: '/discover', active: path === '/discover' },
     { label: 'Rooms', href: '/rooms', active: path.startsWith('/rooms') },
     { label: 'Events', href: '/events', active: path.startsWith('/events') },
+    { label: 'Circles', href: '/circles', active: path.startsWith('/circles') },
+    { label: 'Activities', href: '/activities', active: path === '/activities' },
+    { label: 'Interests', href: '/interests', active: path === '/interests' },
+    { label: 'Prompts', href: '/prompts', active: path === '/prompts' },
+    { label: 'Reputation', href: '/reputation', active: path === '/reputation' },
     { label: 'Friends', href: '/friends', active: path === '/friends' },
     {
       label: 'Messages',

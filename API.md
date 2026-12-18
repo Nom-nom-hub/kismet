@@ -474,3 +474,76 @@ Admin sessions are independent from member sessions:
 
 Phase 8 integration tests: `apps/api/src/__tests__/admin.test.ts`. The existing
 `/api/v1/moderation/*` routes stay on member-cookie auth for Phase 7 compatibility.
+
+## Phase 9 — Advanced product layer
+
+All routes are under `/api/v1`, require a member session, and mutations require the CSRF
+header. Request/response shapes are typed in `@kismet/shared/advanced.ts`.
+
+### Circles
+
+| Method       | Path                                                  | Purpose                                                                                                                |
+| ------------ | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET`        | `/circles`                                            | Browse discoverable active circles (`q?`, `interest?`, `mine=true`, `limit?`); blocks hide circles                     |
+| `GET`        | `/circles/mine`                                       | Circles you belong to plus pending invitations                                                                         |
+| `POST`       | `/circles`                                            | Create a circle `{ name, description?, joinPolicy?: open\|request\|invite, maxMembers?: 3..25, discoverable?, tags? }` |
+| `GET`        | `/circles/:id`                                        | Detail: members, linked rooms/events, pending requests for managers; non-discoverable/closed hidden from non-members   |
+| `PATCH`      | `/circles/:id`                                        | Update name/description/join policy/size/discoverable/tags (owner or moderator)                                        |
+| `POST`       | `/circles/:id/close`                                  | Owner closes the circle (read-only, hidden from non-members)                                                           |
+| `POST`       | `/circles/:id/join`                                   | Join (open), request (`{ message? }`), or 403 for invite-only                                                          |
+| `DELETE`     | `/circles/:id/requests/mine`                          | Cancel your pending join request                                                                                       |
+| `POST`       | `/circles/:id/requests/:requestId/approve` / `reject` | Manager answers a join request                                                                                         |
+| `POST`       | `/circles/:id/invitations`                            | Manager invites `{ username }` (blocks enforced)                                                                       |
+| `POST`       | `/circle-invitations/:id/accept` / `decline`          | Invitee answers an invitation                                                                                          |
+| `POST`       | `/circles/:id/leave`                                  | Member leaves (owner must close instead)                                                                               |
+| `DELETE`     | `/circles/:id/members/:userId`                        | Owner/moderator removes a member (owner never removable)                                                               |
+| `PATCH`      | `/circles/:id/members/:userId`                        | Owner sets role `{ role: moderator\|member }`                                                                          |
+| `POST`       | `/circles/:id/links`                                  | Manager links `{ roomId }` they own/host or `{ eventId }` they created                                                 |
+| `GET`/`POST` | `/circles/:id/posts`                                  | Member-only feed; create `{ body }`                                                                                    |
+| `DELETE`     | `/circles/:id/posts/:postId`                          | Author or manager soft-deletes a post                                                                                  |
+| `POST`       | `/circles/:id/posts/:postId/replies`                  | Member replies `{ body }`                                                                                              |
+
+### Interest discovery
+
+| Method | Path                         | Purpose                                                                     |
+| ------ | ---------------------------- | --------------------------------------------------------------------------- |
+| `GET`  | `/discovery/interests`       | Browse/search active interests with member and room counts (`q?`, `limit?`) |
+| `GET`  | `/discovery/interests/:slug` | Interest detail with matching people, public rooms and circles              |
+| `GET`  | `/discovery/suggestions`     | People and public rooms by shared profile interests                         |
+
+`GET /api/v1/profiles/:username` now includes `sharedInterests` when a signed-in member views
+another profile.
+
+### Reputation
+
+| Method | Path                   | Purpose                                                                                                           |
+| ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/me/reputation`       | `{ totalPoints, breakdown, badges, rules, note }`; awards idempotent standing/report events lazily                |
+| `GET`  | `/reputation/matches`  | Completed matches you can rate (positive feedback only)                                                           |
+| `POST` | `/reputation/feedback` | `{ matchId, helpful }`; helpful awards `positive_feedback` to the peer, neutral awards nothing; duplicate → `409` |
+
+### Prompts and conversation preferences
+
+| Method      | Path                           | Purpose                                                                                                     |
+| ----------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `GET`       | `/prompts/daily`               | Deterministic UTC-day discovery prompt                                                                      |
+| `GET`       | `/prompts/decks`               | Decks with prompts; filtered by saved depth when preferences are enabled (`deck?`)                          |
+| `GET`/`PUT` | `/me/conversation-preferences` | Opt-in `{ enabled, topics: slug[], depth: light\|medium\|deep }`; topics validated against active interests |
+
+### Community activities
+
+| Method          | Path                       | Purpose                                                                                                      |
+| --------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GET`           | `/activities`              | Active activities with favorite state/count (`kind?`: themed_room\|group_activity\|language_exchange\|event) |
+| `GET`           | `/activities/daily`        | Deterministic UTC-day activity                                                                               |
+| `POST`/`DELETE` | `/activities/:id/favorite` | Favorite or unfavorite an activity                                                                           |
+| `GET`/`PUT`     | `/me/language-exchange`    | Opt-in `{ enabled, nativeLanguage, learningLanguage? }`; languages must differ                               |
+
+### Advanced matching preference
+
+| Method | Path                    | Purpose                                                                           |
+| ------ | ----------------------- | --------------------------------------------------------------------------------- |
+| `GET`  | `/me/matching/advanced` | `{ enabled, weights, fifoWindow, reputationScoreCap, note }`                      |
+| `PUT`  | `/me/matching/advanced` | `{ enabled }`; applies only when both members opted in (see `docs/REPUTATION.md`) |
+
+Phase 9 integration tests: `apps/api/src/__tests__/advanced.test.ts`.

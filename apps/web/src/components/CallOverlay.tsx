@@ -15,6 +15,7 @@ import {
 import { Button, Panel, VideoTile, useToast, type VideoTileState } from '@kismet/ui';
 import { apiRequest, isApiError } from '../lib/api';
 import { SafetyReportDialog } from './SafetyReportDialog';
+import { PromptDeck } from './PromptDeck';
 import { useCall } from '../lib/call';
 import { useMatch } from '../lib/match-context';
 import type { CallPhase } from '../lib/call-engine';
@@ -225,6 +226,7 @@ export function CallOverlay() {
                     <p className="mt-0.5 text-sm text-cream-400">@{peerUsername}</p>
                   ) : null}
                 </div>
+                <PromptDeck deckSlug="call-icebreakers" title="Need a prompt?" compact />
                 {state.notice ? (
                   <p className="rounded-md border border-warning-500/30 bg-warning-500/10 px-3 py-2 text-sm text-warning-200">
                     {state.notice}
