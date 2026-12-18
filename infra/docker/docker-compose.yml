@@ -9,6 +9,7 @@
 #   http://localhost:3000          web directly     (API proxied to the api service)
 #   http://localhost:3001/admin/   admin directly
 #   http://localhost:4000/healthz  API directly
+#   http://localhost:8025          mailpit (local SMTP catcher for verification/reset mail)
 #
 # Optional SFU (Phase 6): add `--profile livekit`.
 # Optional production-like TLS for coturn: mount certificates into the coturn service.
@@ -77,6 +78,16 @@ services:
       start_period: 10s
     networks: [kismet]
 
+  mailpit:
+    # Local SMTP catcher for the api service (EMAIL_TRANSPORT=smtp).
+    # Web UI: http://localhost:8025 — messages never leave this machine.
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_WEB_PORT:-8025}:8025'
+    networks: [kismet]
+
   migrate:
     build:
       context: ../..
@@ -111,6 +122,17 @@ services:
       RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-300}
       RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-1 minute}
       IP_HASH_SECRET: ${IP_HASH_SECRET:-local-dev-only-ip-hash-secret}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+      SESSION_IDLE_TIMEOUT_MINUTES: ${SESSION_IDLE_TIMEOUT_MINUTES:-1440}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-10}
+      AUTH_RATE_LIMIT_WINDOW: ${AUTH_RATE_LIMIT_WINDOW:-15 minutes}
+      # Compose runs the API with NODE_ENV=production, which requires a real SMTP transport.
+      # Mailpit receives the messages locally; set EMAIL_SMTP_URL to a real provider in .env.
+      EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-smtp}
+      EMAIL_FROM: ${EMAIL_FROM:-Kismet <no-reply@kismet.local>}
+      EMAIL_SMTP_URL: ${EMAIL_SMTP_URL:-smtp://mailpit:1025}
+      UPLOAD_DIR: /app/data/uploads
       STUN_URLS: ${STUN_URLS:-stun:localhost:3478}
       TURN_URLS: ${TURN_URLS:-turn:localhost:3478?transport=udp,turn:localhost:3478?transport=tcp}
       TURN_STATIC_AUTH_SECRET: ${TURN_STATIC_AUTH_SECRET:-change_me_local_turn_secret}
@@ -121,6 +143,8 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecret_change_me_at_least_32_chars}
     ports:
       - '${API_PORT:-4000}:4000'
+    volumes:
+      - uploads:/app/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,6 +152,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     healthcheck:
       test:
         [
@@ -224,6 +250,7 @@ services:
 
 volumes:
   pgdata:
+  uploads:
 
 networks:
   kismet:

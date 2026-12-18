@@ -1,0 +1,32 @@
+import { rmSync } from 'node:fs';
+import { startStack, stopStack } from './stack.js';
+
+/**
+ * `npm run stack:local` — boots the self-contained local stack (embedded PostgreSQL,
+ * seeded, API on :4000, web on :3000) and keeps it running until Ctrl+C.
+ */
+async function main(): Promise<void> {
+  const stack = await startStack();
+  console.info('[stack] API:  http://localhost:4000');
+  console.info('[stack] Web:  http://localhost:3000');
+  console.info('[stack] Demo login: mira@kismet.local / kismet-demo-password');
+  console.info(
+    '[stack] Email transport: console (messages go to /api/v1/dev/inbox and the API log)',
+  );
+  let closed = false;
+  const shutdown = async (signal: string) => {
+    if (closed) return;
+    closed = true;
+    console.info(`[stack] ${signal}: shutting down`);
+    await stopStack(stack);
+    rmSync(stack.uploadDir, { recursive: true, force: true });
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+}
+
+main().catch((error: unknown) => {
+  console.error('[stack] Failed to start:', error instanceof Error ? error.message : error);
+  process.exit(1);
+});
