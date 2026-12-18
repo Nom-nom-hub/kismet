@@ -1,10 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { Server as SocketIOServer } from 'socket.io';
 import type { ServerConfig } from '@kismet/config';
+import type { Database } from '@kismet/database';
 import { isOriginAllowed } from '@kismet/security';
 import { SOCKET_PATH } from '@kismet/realtime';
 import { SESSION_COOKIE } from './plugins/auth.js';
+import { createCallService } from './services/call-service.js';
 import type { AuthService } from './services/auth-service.js';
+import type { SessionHooks } from './services/session-hooks.js';
+import { attachCallSignaling, type SignalingOptions } from './signaling.js';
 
 function parseCookies(header: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
@@ -26,15 +30,19 @@ function parseCookies(header: string | undefined): Record<string, string> {
 
 export interface SocketGatewayDeps {
   authService: AuthService;
+  hooks: SessionHooks;
+  db: Database;
+  /** Overrides for tests (ring timeout, disconnect grace, rate limits). */
+  signaling?: SignalingOptions;
 }
 
 /**
  * Socket.IO gateway with session-cookie handshake authentication.
  *
- * The handshake reuses the same opaque session cookie as HTTP: the cookie is
- * hashed and resolved against `sessions`, so revoked, expired, idle or
- * restricted sessions are rejected. Unauthenticated sockets never connect.
- * Phase 2 exposes only `hello` and a `presence:ping` acknowledgement.
+ * The handshake reuses the same opaque session cookie as HTTP: the cookie is hashed and
+ * resolved against `sessions`, so revoked, expired, idle or restricted sessions are
+ * rejected. Unauthenticated sockets never connect. Authenticated sockets join their
+ * per-user channel and can use 1:1 call signaling (see `signaling.ts`).
  */
 export function createSocketGateway(
   app: FastifyInstance,
@@ -67,10 +75,19 @@ export function createSocketGateway(
       if (!auth) return next(new Error('unauthorized'));
       socket.data.userId = auth.user.id;
       socket.data.username = auth.user.username;
+      socket.data.sessionId = auth.session.id;
       return next();
     } catch {
       return next(new Error('unauthorized'));
     }
+  });
+
+  const signaling = attachCallSignaling(io, {
+    log: app.log,
+    authService: deps.authService,
+    callService: createCallService(deps.db),
+    hooks: deps.hooks,
+    options: deps.signaling,
   });
 
   io.on('connection', (socket) => {
@@ -91,12 +108,11 @@ export function createSocketGateway(
         });
       }
     });
-    socket.on('disconnect', (reason) => {
-      app.log.debug({ socketId: socket.id, userId, reason }, 'socket disconnected');
-    });
+    signaling.bindSocket(socket);
   });
 
   app.addHook('onClose', async () => {
+    signaling.close();
     await io.close();
   });
 
