@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@kismet/ui/styles.css';
+
+/* Tailwind scans the design-system package for class names used by its components. */
+@source '../../../packages/ui/src';
