@@ -1,15 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ServerConfig } from '@kismet/config';
-import type { DatabasePool } from '@kismet/database';
+import { createDb, type DatabasePool } from '@kismet/database';
 import { PERMISSIONS_POLICY, REDACT_PATHS, isOriginAllowed } from '@kismet/security';
-import { errorEnvelope } from '@kismet/shared';
+import { LIMITS, errorEnvelope } from '@kismet/shared';
+import type { AppContext } from './context.js';
 import { AppError, toErrorEnvelope } from './errors.js';
+import { registerAuthPlugin } from './plugins/auth.js';
+import { registerAuthRoutes } from './routes/auth.js';
+import { registerDevRoutes } from './routes/dev.js';
+import { registerFileRoutes } from './routes/files.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerMeRoutes } from './routes/me.js';
+import { registerProfileRoutes } from './routes/profiles.js';
+import { createAccountService } from './services/account-service.js';
+import { createAuthService } from './services/auth-service.js';
+import { createEmailSender } from './services/email.js';
+import { createProfileService } from './services/profile-service.js';
+import { createLocalAvatarStorage } from './services/storage.js';
 import { createSocketGateway } from './socket.js';
 
 export interface BuildAppOptions {
@@ -23,6 +36,7 @@ export interface BuildAppOptions {
 export interface KismetApp {
   app: FastifyInstance;
   io: ReturnType<typeof createSocketGateway>;
+  ctx: AppContext;
 }
 
 const SAFE_REQUEST_ID = /^[a-zA-Z0-9_-]{8,64}$/;
@@ -83,7 +97,7 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['content-type', 'x-request-id'],
+    allowedHeaders: ['content-type', 'x-request-id', 'x-csrf-token'],
     maxAge: 600,
   });
 
@@ -132,12 +146,44 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     return reply.code(safeStatus).send(toErrorEnvelope(error, String(request.id)));
   });
 
+  // --- Uploads (avatars) -----------------------------------------------------
+  await app.register(multipart, {
+    limits: {
+      fileSize: LIMITS.avatarMaxBytes,
+      files: 1,
+      fields: 5,
+      fieldSize: 1024,
+    },
+  });
+
+  // --- Services --------------------------------------------------------------
+  const db = createDb(pool);
+  const ctx: AppContext = {
+    config,
+    db,
+    pool,
+    email: createEmailSender(config, app.log),
+    storage: createLocalAvatarStorage(config),
+    log: app.log,
+  };
+  const authService = createAuthService(ctx);
+  const profileService = createProfileService(ctx);
+  const accountService = createAccountService(ctx);
+
+  // --- Session cookies, origin validation, CSRF helpers ----------------------
+  await registerAuthPlugin(app, { config, authService });
+
   // --- Routes ----------------------------------------------------------------
   await registerHealthRoutes(app, { config, pool, redis });
+  await registerAuthRoutes(app, { ctx, authService });
+  await registerMeRoutes(app, { ctx, authService, profileService, accountService });
+  await registerProfileRoutes(app, { ctx, profileService });
+  await registerFileRoutes(app, { ctx });
+  await registerDevRoutes(app, { ctx });
 
   // --- Realtime transport ----------------------------------------------------
-  const io = createSocketGateway(app, config);
+  const io = createSocketGateway(app, config, { authService });
 
   await app.ready();
-  return { app, io };
+  return { app, io, ctx };
 }
