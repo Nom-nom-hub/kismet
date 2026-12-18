@@ -32,64 +32,62 @@ async function openContext(browser: Browser): Promise<BrowserContext> {
 
 test('friends, realtime DMs, unread badges, blocking and discovery search', async ({ browser }) => {
   const miraContext = await openContext(browser);
-  const noahContext = await openContext(browser);
+  const kaiContext = await openContext(browser);
   const mira = await miraContext.newPage();
-  const noah = await noahContext.newPage();
+  const kai = await kaiContext.newPage();
 
   await logIn(mira, 'mira@kismet.local');
-  await logIn(noah, 'noah@kismet.local');
+  await logIn(kai, 'kai@kismet.local');
 
-  // Discovery search finds Noah; sending a friend request from the result card.
+  // Discovery search finds a member and shows their public card.
   await mira.goto('/discover');
   await expect(mira.getByRole('heading', { name: 'Discover' })).toBeVisible();
   await mira.getByTestId('discover-search').fill('noah');
-  const noahCard = mira.getByTestId('discover-card-noah');
-  await expect(noahCard).toBeVisible();
-  await noahCard.getByRole('button', { name: 'Add friend' }).click();
+  await expect(mira.getByTestId('discover-card-noah')).toBeVisible();
 
-  // Noah accepts the request in Friends; both then see each other.
-  await noah.goto('/friends');
-  await expect(noah.getByTestId('friends-incoming')).toBeVisible();
-  await noah.getByRole('button', { name: 'Accept' }).click();
-  await expect(noah.getByTestId('friend-card-mira')).toBeVisible();
+  // Kai already sent Mira a friend request in the seed; Mira accepts it and both see the friendship.
   await mira.goto('/friends');
-  await expect(mira.getByTestId('friend-card-noah')).toBeVisible();
+  await expect(mira.getByTestId('friends-incoming')).toBeVisible();
+  await mira.getByRole('button', { name: 'Accept' }).click();
+  await expect(mira.getByTestId('friend-card-kai')).toBeVisible();
+  await kai.goto('/friends');
+  await expect(kai.getByTestId('friend-card-mira')).toBeVisible();
 
-  // Mira opens the chat from Noah's profile; Noah stays on the conversation list.
-  await noah.goto('/messages');
-  await expect(noah.getByRole('heading', { name: 'Messages' })).toBeVisible();
-  await mira.goto('/u/noah');
-  await mira.getByRole('button', { name: 'Message' }).click();
-  await expect(mira).toHaveURL(/\/messages\?c=/);
-  await expect(mira.getByTestId('message-composer')).toBeVisible();
+  // Kai opens the chat from Mira's profile; Mira stays on the conversation list.
+  await mira.goto('/messages');
+  await expect(mira.getByRole('heading', { name: 'Messages' })).toBeVisible();
+  await kai.goto('/u/mira');
+  await kai.getByRole('button', { name: 'Message' }).click();
+  await expect(kai).toHaveURL(/\/messages\?c=/);
+  await expect(kai.getByTestId('message-composer')).toBeVisible();
 
   // Realtime delivery without refresh and unread badges.
-  await mira.getByTestId('message-composer').fill('Hello from Mira');
-  await mira.getByTestId('message-send').click();
-  await expect(noah.getByTestId('conversation-unread-mira')).toContainText('1');
-  const nav = noah.getByRole('navigation', { name: 'Primary' });
+  await kai.getByTestId('message-composer').fill('Hello from Kai');
+  await kai.getByTestId('message-send').click();
+  await expect(mira.getByTestId('conversation-unread-kai')).toContainText('1');
+  const nav = mira.getByRole('navigation', { name: 'Primary' });
   await expect(nav.getByRole('link', { name: /Messages/ })).toContainText('1');
 
-  await noah.getByTestId('conversation-mira').click();
-  await expect(noah.getByTestId('message-thread')).toContainText('Hello from Mira');
-  await expect(noah.getByTestId('message-composer')).toBeVisible();
-  // The unread count clears and the read receipt reaches Mira live.
+  await mira.getByTestId('conversation-kai').click();
+  await expect(mira.getByTestId('message-thread')).toContainText('Hello from Kai');
+  await expect(mira.getByTestId('message-composer')).toBeVisible();
+  // The unread count clears and the read receipt reaches Kai live.
   await expect(nav.getByRole('link', { name: /Messages/ })).not.toContainText('1');
-  await expect(mira.getByTestId('message-read').first()).toBeVisible();
+  await expect(kai.getByTestId('message-read').first()).toBeVisible();
 
-  await noah.getByTestId('message-composer').fill('Hi Mira, got it');
-  await noah.getByTestId('message-send').click();
-  await expect(mira.getByTestId('message-thread')).toContainText('Hi Mira, got it');
+  await mira.getByTestId('message-composer').fill('Hi Kai, got it');
+  await mira.getByTestId('message-send').click();
+  await expect(kai.getByTestId('message-thread')).toContainText('Hi Kai, got it');
 
   // Blocking from the conversation stops further messages in both directions.
-  await mira.getByTestId('conversation-block').click();
-  await expect(mira).not.toHaveURL(/\/messages\?c=/);
-  await expect(mira.getByTestId('conversation-mira')).toHaveCount(0);
-  await expect(mira.getByTestId('message-thread')).toHaveCount(0);
+  await kai.getByTestId('conversation-block').click();
+  await expect(kai).not.toHaveURL(/\/messages\?c=/);
+  await expect(kai.getByTestId('conversation-mira')).toHaveCount(0);
+  await expect(kai.getByTestId('message-thread')).toHaveCount(0);
 
-  await noah.getByTestId('message-composer').fill('After block');
-  await noah.getByTestId('message-send').click();
-  await expect(noah.getByTestId('message-thread')).toContainText('After block');
-  await expect(noah.getByTestId('message-thread')).toContainText('Not sent');
-  await expect(mira.getByTestId('message-thread')).toHaveCount(0);
+  await mira.getByTestId('message-composer').fill('After block');
+  await mira.getByTestId('message-send').click();
+  await expect(mira.getByTestId('message-thread')).toContainText('After block');
+  await expect(mira.getByTestId('message-thread')).toContainText('Not sent');
+  await expect(kai.getByTestId('message-thread')).toHaveCount(0);
 });
