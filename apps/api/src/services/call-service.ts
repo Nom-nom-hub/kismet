@@ -127,7 +127,7 @@ export function createCallService(db: Database) {
       for (const call of active) {
         const row = await db
           .update(calls)
-          .set({ status: 'ended', endedAt: new Date(), reason })
+          .set({ status: 'ended', endedAt: new Date(), endedReason: reason })
           .where(and(eq(calls.id, call.id), ACTIVE))
           .returning()
           .then((rows) => rows[0] ?? null);
