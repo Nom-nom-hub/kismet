@@ -62,14 +62,14 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
   (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`), two isolated contexts
   on the local stack; asserts a real peer connection connects with live remote video frames on
   both sides, mute/camera toggles, camera switch, hang up, declined call, page refresh mid-call.
-  __E2E__
+  **E2E**
 - Relayed call through a real TURN server / Compose / TLS TURN — **State**: **NOT verified**;
   **Notes**: needs a machine with Docker or a reachable TURN server. `docker compose config`
   was not run either (no Docker here); the Compose YAML and `.env.example` were updated and
   formatted/prettier-checked only
 - Phase 2 rules — **State**: unchanged and still tested; **Notes**: sessions, CSRF double-submit
-  + Origin checks, privacy projections, rate limits and the Nocturne design tokens were not
-  weakened; the overlay uses existing tokens and `@kismet/ui` components only
+  - Origin checks, privacy projections, rate limits and the Nocturne design tokens were not
+    weakened; the overlay uses existing tokens and `@kismet/ui` components only
 - Design tokens / brand — **State**: unchanged; **Notes**: no token or brand edits in Phase 3
 - Docs — **State**: updated; **Notes**: `API.md`, `WEBSOCKET_EVENTS.md`, `WEBRTC.md`,
   `TESTING.md`, `CHANGELOG.md` (0.3.0), `.env.example`, new ADR-0012 (amends ADR-0006)
@@ -101,13 +101,13 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - `npm run build` — **Result**: Passed (exit 0): web + admin Vite builds and api tsup bundle
 - Playwright (`npm run test:e2e`, auth flow + two-context call flow) — **Result**: NOT runnable
   in the build sandbox (Chromium fails to launch: missing `libglib2.0.so.0` and other system
-  libraries, no root). Executed in the CI `e2e` job; outcome: __E2E__
+  libraries, no root). Executed in the CI `e2e` job; outcome: **E2E**
 - `npm run screenshots` — **Result**: run on the CI runner; 26 PNGs committed (see above)
 - Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — no Docker in the
   build environment
 - Relayed call through real coturn — **Result**: **NOT RUN** — no TURN server; needs a machine
   with Docker or a TURN server
-- GitHub Actions CI — **Result**: __CI__
+- GitHub Actions CI — **Result**: **CI**
 
 ## Phase 2 summary (still valid)
 
@@ -115,7 +115,7 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
   password — **Implemented + Tested**; Argon2id; generic login/reset responses; single-use
   hashed tokens; audit entries
 - Sessions: opaque PostgreSQL sessions, hashed tokens, HttpOnly/SameSite/Secure cookie, expiry
-  + idle timeout, rotation on login, list/revoke one/revoke all — **Implemented + Tested**
+  - idle timeout, rotation on login, list/revoke one/revoke all — **Implemented + Tested**
 - CSRF + Origin validation + auth rate limits — **Implemented + Tested**
 - Profiles, interests, languages, social links, avatar upload — **Implemented + Tested**
 - Privacy and preferences — **Implemented + Tested**
@@ -165,7 +165,7 @@ All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 
   sweep and per-user limits live in one API process; a multi-replica deployment would need
   shared timers/limits.
 - **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; __E2E__
+  runs in the CI `e2e` job; **E2E**
 - **Device unplug** is handled from the track `ended` event and tested with a fake track in
   the engine tests; a physical unplug was not exercised.
 - **Docker/Compose, bundled TURN service, TLS TURN and Caddy** have not been executed here;
