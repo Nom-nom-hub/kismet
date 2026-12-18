@@ -158,6 +158,7 @@ function ProfileView({
   const refreshRelationship = () => {
     void queryClient.invalidateQueries({ queryKey: ['friend-status', profile.id] });
     void queryClient.invalidateQueries({ queryKey: ['friends'] });
+    void queryClient.invalidateQueries({ queryKey: ['blocks'] });
     void queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
   };
   const friendAction = useMutation({
@@ -187,9 +188,6 @@ function ProfileView({
       } as const;
       toast({ title: labels[kind], variant: 'success' });
       refreshRelationship();
-      if (kind === 'block') {
-        void queryClient.invalidateQueries({ queryKey: ['profile', profile.username] });
-      }
     },
     onError: (error) => {
       toast({
