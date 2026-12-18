@@ -103,11 +103,11 @@ async function seedDemoState(dbUrl: string): Promise<void> {
     await pool.query(
       `insert into audit_logs (actor_id, actor_role, action, entity_type, entity_id, metadata, created_at)
        values
-         ($1, 'moderator', 'moderation.case_assigned', 'moderation_case', $2, jsonb_build_object('assignedModeratorId', $1::text, 'targetUserId', $3::text), now() - interval '4 hours 30 minutes'),
-         ($1, 'moderator', 'moderation.note_added', 'moderation_case', $2, jsonb_build_object('noteId', $4::text, 'targetUserId', $3::text), now() - interval '4 hours'),
-         ($1, 'moderator', 'moderation.enforce', 'moderation_case', $2, jsonb_build_object('actionId', $5::text, 'restrictionId', $6::text, 'targetUserId', $3::text, 'type', 'feature_restriction'), now() - interval '3 hours'),
-         ($1, 'moderator', 'restriction.create', 'account_restriction', $6, jsonb_build_object('userId', $3::text, 'type', 'feature_restriction', 'scopes', jsonb_build_array('messaging', 'discovery')), now() - interval '3 hours'),
-         ($3, 'member', 'appeal.submit', 'appeal', $7, jsonb_build_object('restrictionId', $6::text, 'caseId', $2::text), now() - interval '90 minutes')`,
+         ($1::uuid, 'moderator', 'moderation.case_assigned', 'moderation_case', $2::uuid, jsonb_build_object('assignedModeratorId', ($1::uuid)::text, 'targetUserId', ($3::uuid)::text), now() - interval '4 hours 30 minutes'),
+         ($1::uuid, 'moderator', 'moderation.note_added', 'moderation_case', $2::uuid, jsonb_build_object('noteId', ($4::uuid)::text, 'targetUserId', ($3::uuid)::text), now() - interval '4 hours'),
+         ($1::uuid, 'moderator', 'moderation.enforce', 'moderation_case', $2::uuid, jsonb_build_object('actionId', ($5::uuid)::text, 'restrictionId', ($6::uuid)::text, 'targetUserId', ($3::uuid)::text, 'type', 'feature_restriction'), now() - interval '3 hours'),
+         ($1::uuid, 'moderator', 'restriction.create', 'account_restriction', $6::uuid, jsonb_build_object('userId', ($3::uuid)::text, 'type', 'feature_restriction', 'scopes', jsonb_build_array('messaging', 'discovery')), now() - interval '3 hours'),
+         ($3::uuid, 'member', 'appeal.submit', 'appeal', $7::uuid, jsonb_build_object('restrictionId', ($6::uuid)::text, 'caseId', ($2::uuid)::text), now() - interval '90 minutes')`,
       [
         MODERATOR_ID,
         CASE_ID,
@@ -228,6 +228,7 @@ async function captureLaptopScreens(context: BrowserContext): Promise<void> {
   await page.close();
 
   // Moderator-only views: operational overview without metrics and the role-denied screen.
+  await context.clearCookies();
   const moderatorPage = await context.newPage();
   watch(moderatorPage);
   await login(moderatorPage, MODERATOR_EMAIL);

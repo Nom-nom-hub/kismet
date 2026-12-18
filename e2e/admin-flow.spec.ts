@@ -175,9 +175,9 @@ test('member is denied, moderator works a case and overturns an appeal, audit re
     await page.getByRole('link', { name: 'Appeals', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Appeals workspace' })).toBeVisible();
     await page.getByRole('button', { name: /@kai/ }).click();
-    await expect(page.getByText(APPEAL_REASON)).toBeVisible();
-    await expect(page.getByText(APPEAL_CASE_SUMMARY)).toBeVisible();
-    await expect(page.getByText(APPEAL_RESTRICTION_REASON)).toBeVisible();
+    await expect(page.getByText(APPEAL_REASON).first()).toBeVisible();
+    await expect(page.getByText(APPEAL_CASE_SUMMARY).first()).toBeVisible();
+    await expect(page.getByText(APPEAL_RESTRICTION_REASON).first()).toBeVisible();
     await page.getByLabel('Decision reason').fill('The report was mistaken; restoring access.');
     await page.getByRole('button', { name: 'Overturn' }).click();
     await expect(page.getByText('Access restored — restriction lifted')).toBeVisible();
