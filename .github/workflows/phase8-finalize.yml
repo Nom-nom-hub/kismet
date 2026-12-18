@@ -1,0 +1,26 @@
+name: Phase 8 finalize
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Update status and remove temporary files
+        run: |
+          set -euo pipefail
+          python3 .phase8-finalize.py
+          git rm -f .github/workflows/phase8-sync.yml .github/workflows/phase8-screenshots.yml .github/workflows/phase8-e2e-debug.yml .phase8-fix.py .phase8-finalize.py
+          git config user.name "freebuff-bot"
+          git config user.email "freebuff-bot@users.noreply.github.com"
+          git add PROJECT_STATUS.md
+          git commit -m "docs: finalize Phase 8 status and remove temporary workflows"
+          git push origin HEAD:main
