@@ -1,0 +1,35 @@
+{
+  "name": "@kismet/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PostgreSQL schema (Drizzle ORM), SQL migrations, seed script and database access helpers.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts",
+    "./testing": "./src/testing.ts",
+    "./migrator": "./src/migrator.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/migrate.ts",
+    "db:seed": "tsx src/seed.ts",
+    "db:verify": "tsx src/verify.ts"
+  },
+  "dependencies": {
+    "@kismet/auth": "*",
+    "@kismet/config": "*",
+    "@kismet/messaging": "*",
+    "@kismet/shared": "*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "embedded-postgres": "19.0.0-beta.20",
+    "tsx": "^4.23.16"
+  }
+}
