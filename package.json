@@ -25,6 +25,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
+    "stack:local": "tsx e2e/serve.ts",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "db:generate": "npm run db:generate -w @kismet/database",
     "db:migrate": "npm run db:migrate -w @kismet/database",
@@ -37,6 +39,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",

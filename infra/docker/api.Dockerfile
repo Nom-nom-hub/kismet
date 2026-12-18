@@ -2,10 +2,10 @@
 # Kismet API image. Also used by the `migrate` service (dist/migrate-cli.js).
 FROM node:24-alpine AS build
 WORKDIR /app
-COPY package.json tsconfig.base.json ./
+COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 RUN npm run build -w @kismet/api
 
 FROM node:24-alpine AS runtime

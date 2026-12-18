@@ -103,11 +103,31 @@ describe('loadServerConfig', () => {
         CORS_ORIGINS: '*',
       }),
     ).toThrow(/Wildcard/);
+    // Production must use a real email transport, and smtp needs a URL.
+    expect(() =>
+      loadServerConfig({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        IP_HASH_SECRET: 'x',
+        CORS_ORIGINS: 'https://kismet.example',
+      }),
+    ).toThrow(/EMAIL_TRANSPORT/);
+    expect(() =>
+      loadServerConfig({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        IP_HASH_SECRET: 'x',
+        CORS_ORIGINS: 'https://kismet.example',
+        EMAIL_TRANSPORT: 'smtp',
+      }),
+    ).toThrow(/EMAIL_SMTP_URL/);
     const config = loadServerConfig({
       ...BASE_ENV,
       NODE_ENV: 'production',
       IP_HASH_SECRET: 'x',
       CORS_ORIGINS: 'https://kismet.example',
+      EMAIL_TRANSPORT: 'smtp',
+      EMAIL_SMTP_URL: 'smtp://mail.example:587',
     });
     expect(config.NODE_ENV).toBe('production');
   });

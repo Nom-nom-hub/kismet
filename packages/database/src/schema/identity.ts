@@ -51,6 +51,11 @@ export const users = pgTable(
       .default('self_declared'),
     ageAssuredAt: timestamp('age_assured_at', { withTimezone: true }),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+    /** Consent record: when the member accepted the Terms and the adult-only age policy. */
+    termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+    termsVersion: text('terms_version'),
+    agePolicyAcceptedAt: timestamp('age_policy_accepted_at', { withTimezone: true }),
+    agePolicyVersion: text('age_policy_version'),
     lastActiveAt: timestamp('last_active_at', { withTimezone: true }),
     passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
     ...timestamps,

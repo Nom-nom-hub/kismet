@@ -90,6 +90,23 @@ const baseServerConfigSchema = z.object({
   LIVEKIT_API_SECRET: optionalString,
 
   AGE_ASSURANCE_PROVIDER: z.enum(['none']).default('none'),
+
+  /** Public URL of the member web app. Used to build links in verification and reset emails. */
+  APP_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
+  COOKIE_DOMAIN: optionalString,
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(5).max(525600).default(1440),
+
+  /** Email adapter: `console` logs messages locally; `smtp` sends through EMAIL_SMTP_URL. */
+  EMAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
+  EMAIL_FROM: z.string().min(3).max(200).default('Kismet <no-reply@kismet.local>'),
+  EMAIL_SMTP_URL: optionalString,
+
+  /** Local-disk storage root for uploaded avatars. */
+  UPLOAD_DIR: z.string().min(1).max(500).default('./data/uploads'),
+
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(10),
+  AUTH_RATE_LIMIT_WINDOW: z.string().min(2).max(32).default('15 minutes'),
 });
 
 export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ctx) => {
@@ -121,6 +138,20 @@ export const serverConfigSchema = baseServerConfigSchema.superRefine((config, ct
         message: 'TURN_STATIC_AUTH_SECRET must be at least 16 characters',
       });
     }
+  }
+  if (config.EMAIL_TRANSPORT === 'smtp' && !config.EMAIL_SMTP_URL) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EMAIL_SMTP_URL'],
+      message: 'EMAIL_SMTP_URL is required when EMAIL_TRANSPORT=smtp',
+    });
+  }
+  if (config.NODE_ENV === 'production' && config.EMAIL_TRANSPORT !== 'smtp') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['EMAIL_TRANSPORT'],
+      message: 'EMAIL_TRANSPORT must be smtp in production (console transport never delivers mail)',
+    });
   }
   if (config.LIVEKIT_ENABLED) {
     for (const key of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'] as const) {
