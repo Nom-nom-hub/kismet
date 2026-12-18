@@ -17,7 +17,7 @@ embedded-Postgres integration tests.
 
 - Registration (email, username, password, DOB 18+, adult-only policy), email verification,
   login/logout, HttpOnly cookie sessions, session list/revoke, password reset/change, Argon2id
-  + policy enforcement, rate limits/lockout backoff, CSRF protection.
+  - policy enforcement, rate limits/lockout backoff, CSRF protection.
 - Profiles (display name, bio, avatar upload policy, country/city, languages, interests,
   social links, visibility), preferences (privacy, notifications, matching), presence visibility.
 - Account deletion with grace period, data export. Optional passkeys (storage exists).
@@ -38,7 +38,7 @@ embedded-Postgres integration tests.
 
 - Redis queue engine: atomic claim, one queue per user, modes (random, interest, language,
   topic, region, community, event), compatibility weights via `scoreCompatibility`,
-  recently-met avoidance from `matches`, a position estimate, timeouts, skip/requeue,
+  recently-met avoidance from `matches`, position estimates, timeouts, skip/requeue,
   disconnect recovery, fairness, expiry.
 - Match lifecycle persistence + Socket.IO events. Concurrency tests (no duplicate matches).
 

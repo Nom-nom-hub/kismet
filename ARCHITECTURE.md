@@ -65,8 +65,8 @@ moderation queues) genuinely needs separate scaling.
   `[A-Za-z0-9_-]{8,64}`), and a central error handler that always emits the shared error
   envelope.
 - Health endpoints: `/healthz` (liveness, no dependencies), `/readyz` (PostgreSQL `select 1`
-  + optional Redis `PING`, 503 when unhealthy), `/api/v1/health` (public document,
-  `?verbose=true` validated by Zod adds checks).
+  - optional Redis `PING`, 503 when unhealthy), `/api/v1/health` (public document,
+    `?verbose=true` validated by Zod adds checks).
 - Socket.IO server attached to the same HTTP server at `/socket.io` with CORS allowlist,
   64 KB max frame, 20 s ping interval. **No client events are registered in Phase 1**; the
   authenticated gateway lands in Phase 3.
@@ -163,7 +163,7 @@ names are built with `userChannel`, `conversationChannel`, `roomChannel`, `match
 | 3 Realtime + WebRTC | `apps/api/src/socket.ts` handlers using `@kismet/realtime` + `@kismet/webrtc`; web call UI with `VideoTile`, `ChatPanel` |
 | 4 Matchmaking       | `packages/matchmaking` queue engine + Redis; `matches`/`matchmaking_preferences`; Socket.IO match events                 |
 | 5 Social            | `friendships`, `conversations`, `messages`, `notifications`; discovery queries; web pages                                |
-| 6 Communities       | `communities`, `rooms`, `room_*`, `events`; LiveKit token endpoint; group UI                                             |
+| 6 Communities       | `rooms`, `room_*`, `events`; LiveKit token endpoint; group UI                                                            |
 | 7 Safety            | `reports`, `moderation_*`, `account_restrictions`, `audit_logs`; age-assurance adapter boundary; reporting/blocking UI   |
 | 8 Admin             | `apps/admin` auth + RBAC + queues using the Phase 7 tables                                                               |
 | 9 Advanced          | Circles, discovery, language exchange, badges, events, challenges (new tables)                                           |

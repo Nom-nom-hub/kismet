@@ -63,6 +63,7 @@ export function buildIceServers(input: IceServersInput): IceServerConfig[] {
 export function resolveIceTransportPolicy(value: string | undefined): IceTransportPolicy {
   return value === 'relay' ? 'relay' : DEFAULT_ICE_TRANSPORT_POLICY;
 }
+
 export interface TurnCredentialOptions {
   /** Shared secret from coturn's `static-auth-secret`. */
   secret: string;
