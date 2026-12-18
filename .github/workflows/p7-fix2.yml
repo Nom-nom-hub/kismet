@@ -1,0 +1,49 @@
+name: Phase 7 fix sync 2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply fixes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          m = Path('apps/api/src/services/messaging-service.ts')
+          ms = m.read_text()
+          old_m = "            and not exists (\n              select 1 from blocks b\n              where (b.blocker_id = ${meId}::uuid and b.blocked_id = other.user_id)\n                 or (b.blocker_id = other.user_id and b.blocked_id = ${meId}::uuid)\n            )"
+          new_m = "            and not exists (\n              select 1 from blocks b\n              where b.blocker_id = ${meId}::uuid and b.blocked_id = other.user_id\n            )"
+          if old_m not in ms:
+              raise SystemExit('messaging block filter not found')
+          m.write_text(ms.replace(old_m, new_m, 1))
+          s = Path('e2e/screenshots.ts')
+          ss = s.read_text()
+          old_sig = "async function captureGuestScreens(context: BrowserContext, viewportName: string) {"
+          new_sig = "async function captureGuestScreens(context: BrowserContext, viewportName: string, dbUrl: string) {"
+          old_call = "      await captureGuestScreens(guestContext, viewport.name);"
+          new_call = "      await captureGuestScreens(guestContext, viewport.name, stack.embedded.connectionString);"
+          old_close = "  await shotElement(page, 'safety-appeals', viewportName, 'safety-appeal-status');\n  await page.close();"
+          new_close = "  await shotElement(page, 'safety-appeals', viewportName, 'safety-appeal-status');\n\n  // Remove the temporary block, restriction and appeal so later member screens use seeded state.\n  const cleanup = createDatabasePool({ connectionString: dbUrl, max: 2 });\n  try {\n    await cleanup.query('delete from blocks where blocker_id = $1', [\n      '00000000-0000-4000-8000-000000000001',\n    ]);\n    await cleanup.query('delete from appeals where user_id = $1', [\n      '00000000-0000-4000-8000-000000000001',\n    ]);\n    await cleanup.query('delete from account_restrictions where user_id = $1', [\n      '00000000-0000-4000-8000-000000000001',\n    ]);\n  } finally {\n    await cleanup.end();\n  }\n  await page.close();"
+          for needle in (old_sig, old_call, old_close):
+              if needle not in ss:
+                  raise SystemExit('screenshots target not found: ' + needle)
+          ss = ss.replace(old_sig, new_sig, 1).replace(old_call, new_call, 1).replace(old_close, new_close, 1)
+          s.write_text(ss)
+          PY
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "freebuff-bot"
+          git config user.email "freebuff-bot@users.noreply.github.com"
+          git add apps/api/src/services/messaging-service.ts e2e/screenshots.ts
+          git commit -m "fix: keep blocked member thread visible and clean up screenshot fixtures"
+          git push origin HEAD:main
