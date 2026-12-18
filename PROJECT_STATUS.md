@@ -1,7 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.4.0 · **Phase 4 — Matchmaking: complete, with the Redis
-lock path not exercised here (no Redis in the sandbox) and Redis/relay/TURN not verified**
+Last updated: 2026-12-18 · Version 0.5.0 · **Phase 5 — Social layer: complete and verified on CI**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -11,6 +10,20 @@ boundary exists but needs credentials/services to function.
 Nothing below is marked tested unless it was actually run. The build sandbox has no Docker and
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
+
+## Phase 5 verification snapshot (2026-12-18)
+
+- Local sandbox checks run: `npm run format`, `npm run lint` (0 errors, 4 existing
+  fast-refresh warnings), `npm run typecheck`, `npm run test` (264 tests / 25 files),
+  `npm run build`; focused `social.test.ts` (15 tests) and `@kismet/database` tests (11 tests)
+  passed.
+- GitHub Actions CI run `50248428350` on `main` passed both jobs: format/lint/typecheck/test/
+  build and Playwright (8 tests, including `e2e/social-flow.spec.ts`: discovery search, friend
+  accept, realtime DM without refresh, unread badges, read receipts, block stops messaging).
+- Phase 5 screenshots were captured on CI into `docs/screenshots/phase-5/` (phone + laptop)
+  with a README index; temporary workflows were removed.
+- Not run here: Redis lock path (no Redis), TURN/relay (no credentials), browser push
+  (intentionally unbuilt, no VAPID), and multi-replica realtime/rate-limit fan-out.
 
 ## Phase 5 summary — social layer
 
@@ -222,10 +235,10 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Migrations — `0000_initial_schema`, `0001_identity_consent`, `0002` (`calls`) applied to
   real embedded PostgreSQL 19 in tests
 
-## Phase 5–10 — Planned
+## Phase 6–10 — Planned
 
 All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 5 (social)
-is next.
+is complete; Phase 6 is next.
 
 ## Blocked / requires external configuration
 
@@ -258,7 +271,7 @@ is next.
   sweep and per-user limits live in one API process; a multi-replica deployment would need
   shared timers/limits.
 - **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; **passed** there (run `50229869449`, 6 of 6 tests).
+  runs in the CI `e2e` job; **passed** there (run `50248428350`, 8 of 8 tests).
 - **Device unplug** is handled from the track `ended` event and tested with a fake track in
   the engine tests; a physical unplug was not exercised.
 - **Docker/Compose, bundled TURN service, TLS TURN and Caddy** have not been executed here;
