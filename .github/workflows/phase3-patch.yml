@@ -54,10 +54,10 @@ jobs:
               "  await expect(page.getByText('Finish your profile')).toBeVisible();\n  await expect(page.getByRole('heading', { name: 'Make it easy to find you' })).toBeVisible();"
             ]
           ];
-          for (const p of pairs) {
-            const text = fs.readFileSync(p.file, 'utf8');
-            if (!text.includes(p.old)) throw new Error('pattern not found in ' + p.file);
-            fs.writeFileSync(p.file, text.replace(p.old, p.new));
+          for (const [file, oldText, newText] of pairs) {
+            const text = fs.readFileSync(file, 'utf8');
+            if (!text.includes(oldText)) throw new Error('pattern not found in ' + file);
+            fs.writeFileSync(file, text.replace(oldText, newText));
           }
           console.log('patched', pairs.length, 'replacements');
           NODE
