@@ -519,14 +519,18 @@ export class CallEngine {
     const { callId, phase, role } = this.state;
     if (phase !== 'incoming' || !callId || role !== 'callee') return;
     await this.emit(CALL_CLIENT_EVENTS.reject, { callId });
-    this.finish('rejected');
+    // The callee declined: close the incoming dialog instead of showing an ended state.
+    this.resetMedia();
+    this.dispatch({ type: 'reset' });
   }
 
   async cancel(): Promise<void> {
     const { callId, phase, role } = this.state;
     if (phase !== 'ringing' || !callId || role !== 'caller') return;
     await this.emit(CALL_CLIENT_EVENTS.cancel, { callId });
-    this.finish('cancelled');
+    // The caller cancelled: close the waiting dialog instead of showing an ended state.
+    this.resetMedia();
+    this.dispatch({ type: 'reset' });
   }
 
   async hangup(): Promise<void> {

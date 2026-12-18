@@ -110,6 +110,9 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await app.register(rateLimit, {
     max: config.RATE_LIMIT_MAX,
     timeWindow: config.RATE_LIMIT_WINDOW,
+    // Some proxied or half-closed connections have no resolved IP; rate limit them
+    // under a shared key instead of failing the request.
+    keyGenerator: (request) => request.ip ?? request.raw.socket?.remoteAddress ?? 'unknown',
     errorResponseBuilder: (request, context) => ({
       statusCode: 429,
       ...errorEnvelope({

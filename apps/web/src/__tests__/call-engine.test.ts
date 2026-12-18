@@ -397,6 +397,17 @@ describe('CallEngine', () => {
     await remote.engine.handleServerEvent('call.ended', { callId: CALL_ID, reason: 'hangup' });
     expect(remote.engine.getState().phase).toBe('ended');
     expect(remote.engine.getState().endReason).toBe('peer_left');
+
+    // Declining an incoming call closes the dialog for the callee.
+    const incoming = setup();
+    await incoming.engine.handleServerEvent('call.incoming', {
+      callId: CALL_ID,
+      from: { id: '22222222-2222-4222-8222-222222222222', ...peer({ username: 'mira' }) },
+    });
+    await incoming.engine.reject();
+    expect(incoming.transport.last('call.reject')?.payload).toEqual({ callId: CALL_ID });
+    expect(incoming.engine.getState().phase).toBe('idle');
+    expect(incoming.engine.getState().callId).toBeNull();
   });
 
   it('restarts ICE and renegotiates when the connection fails, then gives up after retries', async () => {
