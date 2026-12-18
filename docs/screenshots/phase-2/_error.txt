@@ -1,0 +1,16 @@
+
+> kismet@0.1.0 screenshots
+> tsx e2e/screenshots.ts
+
+[screenshots] register-phone.png
+[screenshots] verify-email-phone.png
+[screenshots] login-phone.png
+[screenshots] forgot-password-phone.png
+[screenshots] reset-password-phone.png
+[screenshots] onboarding-phone.png
+{"level":"error","time":"2026-12-18T03:57:56.280Z","service":"kismet-api","version":"0.0.0","env":"test","reqId":"cef8ca0c-6dea-46c8-89d1-153a3b3b2155","err":{"type":"TypeError","message":"Cannot read properties of undefined (reading 'toLowerCase')","stack":"TypeError: Cannot read properties of undefined (reading 'toLowerCase')\n    at normalizeIP (/home/runner/work/kismet/kismet/node_modules/@fastify/rate-limit/index.js:34:15)\n    at defaultKeyGenerator (/home/runner/work/kismet/kismet/node_modules/@fastify/rate-limit/index.js:58:50)\n    at applyRateLimit (/home/runner/work/kismet/kismet/node_modules/@fastify/rate-limit/index.js:250:7)\n    at Object.<anonymous> (/home/runner/work/kismet/kismet/node_modules/@fastify/rate-limit/index.js:338:29)\n    at hookIterator (/home/runner/work/kismet/kismet/node_modules/fastify/lib/hooks.js:438:10)\n    at next (/home/runner/work/kismet/kismet/node_modules/fastify/lib/hooks.js:246:18)\n    at handleResolve (/home/runner/work/kismet/kismet/node_modules/fastify/lib/hooks.js:257:7)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"},"requestId":"cef8ca0c-6dea-46c8-89d1-153a3b3b2155","msg":"Unhandled request error"}
+[screenshots] Failed: locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByRole('heading', { name: /Welcome, Mira/ }) to be visible
+
+SYNCHRONOUS TERMINATION NOTICE: When explicitly exiting the process via process.exit or via a parent process, asynchronous tasks in your exitHooks will not run. Either remove these tasks, use gracefulExit() instead of process.exit(), or ensure your parent process sends a SIGINT to the process running this code.
