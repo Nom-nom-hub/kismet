@@ -1,0 +1,143 @@
+import { randomUUID } from 'node:crypto';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
+import type { ServerConfig } from '@kismet/config';
+import type { DatabasePool } from '@kismet/database';
+import { PERMISSIONS_POLICY, REDACT_PATHS, isOriginAllowed } from '@kismet/security';
+import { errorEnvelope } from '@kismet/shared';
+import { AppError, toErrorEnvelope } from './errors.js';
+import { registerHealthRoutes } from './routes/health.js';
+import { createSocketGateway } from './socket.js';
+
+export interface BuildAppOptions {
+  config: ServerConfig;
+  pool: DatabasePool;
+  redis?: Redis | null;
+  /** Set to false in tests to silence logs. */
+  logger?: boolean;
+}
+
+export interface KismetApp {
+  app: FastifyInstance;
+  io: ReturnType<typeof createSocketGateway>;
+}
+
+const SAFE_REQUEST_ID = /^[a-zA-Z0-9_-]{8,64}$/;
+
+function buildLoggerOptions(config: ServerConfig): Record<string, unknown> {
+  return {
+    level: config.LOG_LEVEL,
+    redact: { paths: [...REDACT_PATHS], censor: '[REDACTED]' },
+    base: { service: 'kismet-api', version: config.APP_VERSION, env: config.NODE_ENV },
+    timestamp: () => `,"time":"${new Date().toISOString()}"`,
+    formatters: {
+      level: (label: string) => ({ level: label }),
+    },
+  };
+}
+
+export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
+  const { config, pool } = options;
+  const redis = options.redis ?? null;
+
+  const app = Fastify({
+    logger: options.logger === false ? false : buildLoggerOptions(config),
+    trustProxy: config.TRUST_PROXY,
+    bodyLimit: 256 * 1024,
+    genReqId: (request) => {
+      const incoming = request.headers['x-request-id'];
+      if (typeof incoming === 'string' && SAFE_REQUEST_ID.test(incoming)) return incoming;
+      return randomUUID();
+    },
+  });
+
+  // --- Security headers (helmet + Permissions-Policy) -----------------------
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    referrerPolicy: { policy: 'no-referrer' },
+    hsts: config.NODE_ENV === 'production' ? { maxAge: 15552000, includeSubDomains: true } : false,
+  });
+
+  app.addHook('onSend', async (request, reply, payload) => {
+    reply.header('permissions-policy', PERMISSIONS_POLICY);
+    reply.header('x-request-id', String(request.id));
+    return payload;
+  });
+
+  // --- CORS: explicit origin allowlist --------------------------------------
+  await app.register(cors, {
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      callback(null, isOriginAllowed(origin, config.CORS_ORIGINS));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['content-type', 'x-request-id'],
+    maxAge: 600,
+  });
+
+  // --- Rate limiting (in-memory in Phase 1; Redis store when REDIS_URL is set) ---
+  await app.register(rateLimit, {
+    max: config.RATE_LIMIT_MAX,
+    timeWindow: config.RATE_LIMIT_WINDOW,
+    errorResponseBuilder: (request, context) => ({
+      statusCode: 429,
+      ...errorEnvelope({
+        code: 'RATE_LIMITED',
+        message: `Too many requests. Try again in ${context.after}.`,
+        requestId: String(request.id),
+      }),
+    }),
+  });
+
+  // --- Errors: always the shared error envelope -----------------------------
+  app.setNotFoundHandler((request, reply) => {
+    reply.code(404).send(
+      errorEnvelope({
+        code: 'NOT_FOUND',
+        message: `Route ${request.method} ${request.url.split('?')[0]} was not found.`,
+        requestId: String(request.id),
+      }),
+    );
+  });
+
+  app.setErrorHandler((unknownError, request, reply) => {
+    if (unknownError instanceof AppError) {
+      return reply
+        .code(unknownError.statusCode)
+        .send(toErrorEnvelope(unknownError, String(request.id)));
+    }
+    const error = unknownError as { statusCode?: unknown; code?: unknown; message?: unknown };
+    const statusCode = typeof error.statusCode === 'number' ? error.statusCode : 500;
+    if (statusCode >= 500) {
+      request.log.error({ err: unknownError, requestId: request.id }, 'Unhandled request error');
+    } else {
+      request.log.info(
+        { code: error.code, statusCode, requestId: request.id },
+        'Client request error',
+      );
+    }
+    const safeStatus = statusCode >= 400 && statusCode < 600 ? statusCode : 500;
+    return reply.code(safeStatus).send(toErrorEnvelope(error, String(request.id)));
+  });
+
+  // --- Routes ----------------------------------------------------------------
+  await registerHealthRoutes(app, { config, pool, redis });
+
+  // --- Realtime transport ----------------------------------------------------
+  const io = createSocketGateway(app, config);
+
+  await app.ready();
+  return { app, io };
+}
