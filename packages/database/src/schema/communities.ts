@@ -18,6 +18,8 @@ import {
   eventStatusEnum,
   eventVisibilityEnum,
   invitationStatusEnum,
+  roomJoinPolicyEnum,
+  roomJoinRequestStatusEnum,
   roomKindEnum,
   roomMemberRoleEnum,
   roomMemberStatusEnum,
@@ -85,9 +87,17 @@ export const rooms = pgTable(
     name: text('name').notNull(),
     slug: text('slug').notNull(),
     description: text('description').notNull().default(''),
+    category: text('category'),
+    language: text('language'),
+    interests: text('interests')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     visibility: roomVisibilityEnum('visibility').notNull().default('public'),
     kind: roomKindEnum('kind').notNull().default('open'),
     status: roomStatusEnum('status').notNull().default('draft'),
+    joinPolicy: roomJoinPolicyEnum('join_policy').notNull().default('open'),
+    isLocked: boolean('is_locked').notNull().default(false),
     capacity: smallint('capacity').notNull().default(12),
     isTemporary: boolean('is_temporary').notNull().default(false),
     scheduledStartAt: timestamp('scheduled_start_at', { withTimezone: true }),
@@ -112,6 +122,7 @@ export const rooms = pgTable(
     index('rooms_scheduled_idx').on(t.status, t.scheduledStartAt),
     index('rooms_community_idx').on(t.communityId),
     index('rooms_expiry_idx').on(t.expiresAt),
+    index('rooms_discovery_idx').on(t.visibility, t.status, t.category),
     check('rooms_slug_format', sql`${t.slug} ~ '^[a-z0-9][a-z0-9-]{1,79}$'`),
     check('rooms_name_length', sql`char_length(${t.name}) between 1 and 60`),
     check('rooms_description_length', sql`char_length(${t.description}) <= 500`),
@@ -149,6 +160,31 @@ export const roomMemberships = pgTable(
   ],
 );
 
+export const roomJoinRequests = pgTable(
+  'room_join_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    message: text('message'),
+    status: roomJoinRequestStatusEnum('status').notNull().default('pending'),
+    respondedById: uuid('responded_by_id').references(() => users.id, { onDelete: 'set null' }),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('room_join_requests_pending_unique')
+      .on(t.roomId, t.userId)
+      .where(sql`${t.status} = 'pending'`),
+    index('room_join_requests_room_status_idx').on(t.roomId, t.status),
+    index('room_join_requests_user_status_idx').on(t.userId, t.status),
+  ],
+);
+
 export const roomInvitations = pgTable(
   'room_invitations',
   {
@@ -162,14 +198,25 @@ export const roomInvitations = pgTable(
     tokenHash: text('token_hash'),
     status: invitationStatusEnum('status').notNull().default('pending'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    maxUses: integer('max_uses'),
+    useCount: integer('use_count').notNull().default(0),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    revokedById: uuid('revoked_by_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     respondedAt: timestamp('responded_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('room_invitations_token_hash_unique').on(t.tokenHash),
+    uniqueIndex('room_invitations_pending_user_unique')
+      .on(t.roomId, t.inviteeId)
+      .where(sql`${t.status} = 'pending' and ${t.inviteeId} is not null`),
     index('room_invitations_invitee_status_idx').on(t.inviteeId, t.status),
     index('room_invitations_room_idx').on(t.roomId),
     index('room_invitations_expires_idx').on(t.expiresAt),
+    check(
+      'room_invitations_uses_check',
+      sql`${t.useCount} >= 0 and (${t.maxUses} is null or (${t.maxUses} between 1 and 1000 and ${t.useCount} <= ${t.maxUses}))`,
+    ),
     check(
       'room_invitations_target_or_token',
       sql`${t.inviteeId} is not null or ${t.tokenHash} is not null`,
@@ -210,6 +257,9 @@ export const events = pgTable(
     status: eventStatusEnum('status').notNull().default('scheduled'),
     capacity: integer('capacity'),
     coverUrl: text('cover_url'),
+    reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledById: uuid('cancelled_by_id').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -217,6 +267,9 @@ export const events = pgTable(
     index('events_starts_status_idx').on(t.startsAt, t.status),
     index('events_community_idx').on(t.communityId),
     index('events_room_idx').on(t.roomId),
+    index('events_reminder_idx')
+      .on(t.startsAt)
+      .where(sql`${t.reminderSentAt} is null`),
     check('events_title_length', sql`char_length(${t.title}) between 1 and 100`),
     check('events_description_length', sql`char_length(${t.description}) <= 2000`),
     check('events_time_window', sql`${t.endsAt} > ${t.startsAt}`),

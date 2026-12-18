@@ -231,3 +231,38 @@ A blocked user's `message:send`, `message:typing` and REST message writes are re
 `FORBIDDEN`; non-participants are rejected on every event. Message bodies are never logged.
 See [ADR-0014](docs/adr/0014-messaging-delivery-and-receipts.md) for delivery and receipt
 semantics. Phase 5 integration tests live in `apps/api/src/__tests__/social.test.ts`.
+
+## Phase 6 — room state sync and room chat
+
+Room events use the same authenticated Socket.IO connection and envelope as everything else.
+A client subscribes to a room channel with `room:subscribe`; the server re-checks room access
+on every subscribe and re-checks membership, bans, blocks, session state and rate limits on
+every event. Clients never receive or set roles themselves.
+
+- Channel: `roomChannel(roomId)` → `room:<room uuid lowercase>`
+- Limits (`ROOM_RATE_LIMITS`): 60 room events per 10 s per member; 20 chat sends per 10 s.
+
+### Client → server
+
+| Event               | Payload                       | Ack                                                                                                                                                                                                             |
+| ------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `room:subscribe`    | `{ roomId }`                  | `{ ok: true, room }` (room detail state, members, myRole, groupVideo) or `{ ok: false, error: { code, message } }`; joins the room channel and rejects non-members, blocked pairs, banned users and ended rooms |
+| `room:unsubscribe`  | `{ roomId }`                  | `{ ok: true, roomId }`; leaves the room channel                                                                                                                                                                 |
+| `room:message:send` | `{ roomId, body, clientId? }` | `{ ok: true, message }` or `{ ok: false, error }`; member only, rejects banned/kicked/blocked/restricted, persists a `messages` row then broadcasts `room:message:new`                                          |
+
+### Server → client (room channel unless noted)
+
+| Event                | Payload                                                                                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `room:state`         | Full room detail snapshot (same shape as `GET /api/v1/rooms/:id`, including `members`, `myRole`, `groupVideo`, `status`, `isLocked`)                             |
+| `room:updated`       | Room detail snapshot after edits, role changes, lock/unlock, capacity or metadata changes                                                                        |
+| `room:member_joined` | `{ roomId, member }` (new or approved member)                                                                                                                    |
+| `room:member_left`   | `{ roomId, userId, reason }` (`left`, `kicked`, `banned`)                                                                                                        |
+| `room:closed`        | `{ roomId, reason }` (`ended`, `expired`, `deleted`); clients leave the room view and refresh lists                                                              |
+| `room:message:new`   | Room message DTO (`id`, `conversationId`, `roomId`, `senderId`, `sender`, `body`, `createdAt`, echoed `clientId`)                                                |
+| `room:action`        | `{ roomId, action, actorId, targetUserId? }` for `mute_request`, `remove_participant`, `lock`, `unlock`, `end_room`; host/mod controls update server state first |
+
+Room chat REST writes (`POST /api/v1/rooms/:id/messages`) emit the same `room:message:new`
+event so REST fallback and Socket.IO clients stay in sync. Tests:
+`apps/api/src/__tests__/rooms.test.ts` (room state sync, host actions, chat authorization for
+non-members, blocked and banned users).

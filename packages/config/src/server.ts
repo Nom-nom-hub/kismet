@@ -89,6 +89,9 @@ const baseServerConfigSchema = z.object({
   LIVEKIT_API_KEY: optionalString,
   LIVEKIT_API_SECRET: optionalString,
 
+  /** Lead time for event reminder notifications (minutes). */
+  EVENT_REMINDER_LEAD_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+
   AGE_ASSURANCE_PROVIDER: z.enum(['none']).default('none'),
 
   /** Public URL of the member web app. Used to build links in verification and reset emails. */

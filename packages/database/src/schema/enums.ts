@@ -177,6 +177,15 @@ export const roomMemberStatusEnum = pgEnum('room_member_status', [
   'kicked',
 ]);
 
+export const roomJoinPolicyEnum = pgEnum('room_join_policy', ['open', 'approval', 'invite_only']);
+
+export const roomJoinRequestStatusEnum = pgEnum('room_join_request_status', [
+  'pending',
+  'approved',
+  'rejected',
+  'cancelled',
+]);
+
 export const invitationStatusEnum = pgEnum('invitation_status', [
   'pending',
   'accepted',
@@ -208,6 +217,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'matchmaking_reconnect',
   'room_invite',
   'event_reminder',
+  'event_cancelled',
   'security',
   'moderation',
   'account',

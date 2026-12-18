@@ -8,6 +8,7 @@ export * from './identity.js';
 export * from './realtime.js';
 export * from './matchmaking.js';
 export * from './social.js';
+export * from './rooms.js';
 
 export const reportCategorySchema = z.enum(REPORT_CATEGORY_IDS);
 

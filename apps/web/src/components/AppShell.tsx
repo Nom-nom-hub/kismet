@@ -41,6 +41,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ['conversations'] });
       if (event === 'notification:new') {
         void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+        void queryClient.invalidateQueries({ queryKey: ['room-invites'] });
+        void queryClient.invalidateQueries({ queryKey: ['rooms'] });
+        void queryClient.invalidateQueries({ queryKey: ['events'] });
       }
     }
   });
@@ -55,6 +58,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     { label: 'Home', href: '/', active: path === '/' },
     { label: 'Match', href: '/match', active: path === '/match' },
     { label: 'Discover', href: '/discover', active: path === '/discover' },
+    { label: 'Rooms', href: '/rooms', active: path.startsWith('/rooms') },
+    { label: 'Events', href: '/events', active: path.startsWith('/events') },
     { label: 'Friends', href: '/friends', active: path === '/friends' },
     {
       label: 'Messages',

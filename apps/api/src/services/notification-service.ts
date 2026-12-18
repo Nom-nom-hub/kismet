@@ -42,6 +42,7 @@ function preferenceFor(type: NotificationType): PrefKey | null {
     case 'room_invite':
       return 'notifyRoomInvites';
     case 'event_reminder':
+    case 'event_cancelled':
       return 'notifyEventReminders';
     default:
       return null;

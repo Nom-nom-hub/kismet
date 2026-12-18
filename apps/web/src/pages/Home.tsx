@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
+  CalendarClock,
   Camera,
   Download,
   Mail,
@@ -10,10 +11,12 @@ import {
   Sparkles,
   UserPlus,
   UserRound,
+  Users,
   Video,
   X,
 } from 'lucide-react';
-import type { RecentlyMetListResponse } from '@kismet/shared';
+import type { EventListResponse, RecentlyMetListResponse } from '@kismet/shared';
+import { formatDateTime } from '../lib/rooms';
 import { Avatar, Badge, Button, Panel, PresenceDot, useToast } from '@kismet/ui';
 import { useAuth } from '../lib/auth';
 import { apiRequest, assetUrl, isApiError } from '../lib/api';
@@ -194,17 +197,69 @@ function RecentlyMetSection() {
   );
 }
 
+function UpcomingEventsSection() {
+  const query = useQuery({
+    queryKey: ['events', 'home-upcoming'],
+    queryFn: () => apiRequest<EventListResponse>('/api/v1/events?scope=upcoming&limit=4'),
+  });
+  const events = query.data?.events ?? [];
+  return (
+    <section
+      className="mt-10"
+      aria-labelledby="home-upcoming-events"
+      data-testid="home-upcoming-events"
+    >
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium tracking-[0.12em] text-ember-400 uppercase">Calendar</p>
+          <h2 id="home-upcoming-events" className="mt-2 text-2xl text-cream-50">
+            Upcoming events
+          </h2>
+        </div>
+        <Link to="/events" className="text-sm text-ember-400 underline-offset-2 hover:underline">
+          All events
+        </Link>
+      </div>
+      {query.isPending ? (
+        <p className="mt-4 text-sm text-cream-500">Loading upcoming events…</p>
+      ) : events.length === 0 ? (
+        <p className="mt-4 text-sm text-cream-400">
+          No upcoming events yet.{' '}
+          <Link to="/events" className="text-ember-400 underline-offset-2 hover:underline">
+            Schedule one
+          </Link>{' '}
+          in a room.
+        </p>
+      ) : (
+        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+          {events.map((event) => (
+            <li key={event.id}>
+              <Link
+                to={`/events/${event.id}`}
+                className="block h-full rounded-lg border border-white/10 bg-ink-850 p-4 transition-colors hover:border-ember-400/40 hover:bg-ink-800"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-ember-400">
+                    {formatDateTime(event.startsAt, event.timezone)}
+                  </p>
+                  {event.isLive ? <Badge tone="ember">Live now</Badge> : null}
+                </div>
+                <p className="mt-1 font-medium text-cream-50">{event.title}</p>
+                <p className="mt-1 text-xs text-cream-400">
+                  {event.room?.name ?? 'Room'} · {event.goingCount} going
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function firstName(displayName: string): string {
   return displayName.trim().split(/\s+/)[0] || displayName;
 }
-
-const UPCOMING = [
-  {
-    icon: <Sparkles className="size-4" aria-hidden="true" />,
-    title: 'Rooms and communities',
-    body: 'Small rooms with a reason to be there, plus scheduled events. Arrives in a later phase.',
-  },
-];
 
 /** Member home inside AppShell. Shows real account state and shortcuts; no invented stats. */
 export function Home() {
@@ -400,6 +455,38 @@ export function Home() {
 
         <RecentlyMetSection />
 
+        <UpcomingEventsSection />
+
+        <section className="mt-10" aria-labelledby="community-shortcuts">
+          <h2 id="community-shortcuts" className="text-xl text-cream-50">
+            Rooms and events
+          </h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <Link to="/rooms" className={shortcutClass} data-testid="home-rooms-link">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-iris-300">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-cream-100">Rooms</span>
+                <span className="mt-0.5 block text-xs text-cream-400">
+                  Discover public rooms, join or create one
+                </span>
+              </span>
+            </Link>
+            <Link to="/events" className={shortcutClass} data-testid="home-events-link">
+              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-ember-400">
+                <CalendarClock className="size-4" aria-hidden="true" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium text-cream-100">Events</span>
+                <span className="mt-0.5 block text-xs text-cream-400">
+                  RSVP to scheduled room events
+                </span>
+              </span>
+            </Link>
+          </div>
+        </section>
+
         <section className="mt-10" aria-labelledby="settings-shortcuts">
           <h2 id="settings-shortcuts" className="text-xl text-cream-50">
             Settings
@@ -461,36 +548,6 @@ export function Home() {
               </span>
             </Link>
           </div>
-        </section>
-
-        <section className="mt-10" aria-labelledby="coming-next">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-medium tracking-[0.12em] text-iris-300 uppercase">
-                On the roadmap
-              </p>
-              <h2 id="coming-next" className="mt-2 text-2xl text-cream-50">
-                Coming in later phases
-              </h2>
-            </div>
-          </div>
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-            {UPCOMING.map((item) => (
-              <li key={item.title} className="rounded-lg border border-white/10 bg-ink-900/60 p-5">
-                <span className="inline-flex size-8 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-ember-400">
-                  {item.icon}
-                </span>
-                <h3 className="mt-4 font-sans text-sm font-semibold tracking-normal text-cream-100">
-                  {item.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-cream-400">{item.body}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-xs text-cream-500">
-            Rooms and communities are not live yet. Friends, messages, discovery and notifications
-            are available now from the navigation.
-          </p>
         </section>
       </div>
     </>

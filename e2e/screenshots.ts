@@ -6,7 +6,7 @@ import { ROOT, startStack, stopStack } from './stack.js';
 /**
  * Captures the Phase 2 screens from the running local stack (embedded PostgreSQL,
  * API on :4000, web on :3000) at phone (390 x 844) and laptop (1440 x 900) sizes.
- * Screenshots are saved as PNG under docs/screenshots/phase-2/.
+ * Screenshots are saved as PNG under docs/screenshots/phase-6/.
  *
  * Run with `npm run screenshots` (needs a Chromium that Playwright can launch).
  */
@@ -15,7 +15,7 @@ const VIEWPORTS = [
   { name: 'laptop', width: 1440, height: 900 },
 ] as const;
 
-const OUT_DIR = join(ROOT, 'docs/screenshots/phase-5');
+const OUT_DIR = join(ROOT, 'docs/screenshots/phase-6');
 const DEMO_EMAIL = 'mira@kismet.local';
 const DEMO_PASSWORD = 'kismet-demo-password';
 const NEW_PASSWORD = 'quiet-harbor-lantern-42';
@@ -49,6 +49,19 @@ async function shot(page: Page, viewportName: string, name: string): Promise<voi
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(OUT_DIR, `${name}-${viewportName}.png`), fullPage: true });
+  console.info(`[screenshots] ${name}-${viewportName}.png`);
+}
+
+async function shotElement(
+  page: Page,
+  testId: string,
+  viewportName: string,
+  name: string,
+): Promise<void> {
+  await page.waitForLoadState('networkidle').catch(() => undefined);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  await page.getByTestId(testId).screenshot({ path: join(OUT_DIR, `${name}-${viewportName}.png`) });
   console.info(`[screenshots] ${name}-${viewportName}.png`);
 }
 
@@ -185,6 +198,29 @@ async function captureMemberScreens(context: BrowserContext, viewportName: strin
   await page.getByRole('heading', { name: 'Notifications' }).waitFor();
   await page.waitForLoadState('networkidle');
   await shot(page, viewportName, 'notifications');
+
+  // Phase 6 community screens: room discovery, room page, honest unconfigured group video state, events.
+  await page.goto('/rooms');
+  await page.getByRole('heading', { name: 'Rooms', exact: true }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'rooms-discovery');
+
+  await page.goto('/rooms/20000000-0000-4000-8000-000000000001');
+  await page.getByRole('heading', { name: 'Sunday Film Club' }).waitFor();
+  await page.getByTestId('group-video-unconfigured').waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'room-page');
+  await shotElement(page, 'group-video-panel', viewportName, 'room-video-unconfigured');
+
+  await page.goto('/events');
+  await page.getByRole('heading', { name: 'Events', exact: true }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'events-list');
+
+  await page.goto('/events/30000000-0000-4000-8000-000000000001');
+  await page.getByTestId('event-detail').waitFor();
+  await page.waitForLoadState('networkidle');
+  await shot(page, viewportName, 'event-page');
 
   await page.goto('/settings/notifications');
   await page.getByRole('heading', { name: 'Notification categories' }).waitFor();

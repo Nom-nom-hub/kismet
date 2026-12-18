@@ -22,6 +22,8 @@ import { registerMeRoutes } from './routes/me.js';
 import { registerProfileRoutes } from './routes/profiles.js';
 import { registerSocialRoutes } from './routes/social.js';
 import { registerMessagingRoutes } from './routes/messaging.js';
+import { registerRoomsRoutes } from './routes/rooms.js';
+import { registerEventsRoutes } from './routes/events.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
 import { registerRtcRoutes } from './routes/rtc.js';
 import { createAccountService } from './services/account-service.js';
@@ -35,6 +37,9 @@ import { createRealtimeBus } from './realtime-bus.js';
 import { createNotificationService } from './services/notification-service.js';
 import { createSocialService } from './services/social-service.js';
 import { createMessagingService } from './services/messaging-service.js';
+import { createRoomsService } from './services/rooms-service.js';
+import { createEventsService } from './services/events-service.js';
+import { createLiveKitAdapter, type LiveKitAdapter } from './services/livekit.js';
 
 export interface BuildAppOptions {
   config: ServerConfig;
@@ -49,6 +54,24 @@ export interface BuildAppOptions {
     options?: MatchmakingOptions;
     sweepIntervalMs?: number;
     limits?: { eventsPerWindow: number; eventsWindowMs: number };
+  };
+  /** Overrides for rooms/events timers, limits, LiveKit adapter and sweeper (tests only). */
+  rooms?: {
+    limits?: {
+      inviteCreationsPerHour?: number;
+      chatSendsPerWindow?: number;
+      chatWindowMs?: number;
+    };
+    socketLimits?: {
+      eventsPerWindow: number;
+      eventsWindowMs: number;
+      sendsPerWindow: number;
+      sendsWindowMs: number;
+    };
+    reminderLeadMinutes?: number;
+    /** Set to 0 in tests to disable background sweeping. */
+    sweepIntervalMs?: number;
+    livekit?: LiveKitAdapter;
   };
   /** Overrides for messaging rate limits (tests only). */
   messaging?: {
@@ -66,6 +89,10 @@ export interface KismetApp {
   app: FastifyInstance;
   io: ReturnType<typeof createSocketGateway>;
   ctx: AppContext;
+  services: {
+    rooms: ReturnType<typeof createRoomsService>;
+    events: ReturnType<typeof createEventsService>;
+  };
 }
 
 const SAFE_REQUEST_ID = /^[a-zA-Z0-9_-]{8,64}$/;
@@ -213,6 +240,33 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     ...(options.messaging?.rateLimits ? { rateLimits: options.messaging.rateLimits } : {}),
   });
 
+  const livekit =
+    options.rooms?.livekit ??
+    createLiveKitAdapter({
+      enabled: config.LIVEKIT_ENABLED,
+      url: config.LIVEKIT_URL,
+      apiKey: config.LIVEKIT_API_KEY,
+      apiSecret: config.LIVEKIT_API_SECRET,
+      log: app.log,
+    });
+  const roomsService = createRoomsService({
+    ctx,
+    hub,
+    social: socialService,
+    notifications: notificationService,
+    livekit,
+    ...(options.rooms?.limits ? { limits: options.rooms.limits } : {}),
+  });
+  const eventsService = createEventsService({
+    ctx,
+    social: socialService,
+    notifications: notificationService,
+    rooms: roomsService,
+    ...(options.rooms?.reminderLeadMinutes !== undefined
+      ? { leadMinutes: options.rooms.reminderLeadMinutes }
+      : {}),
+  });
+
   // --- Session cookies, origin validation, CSRF helpers ----------------------
   await registerAuthPlugin(app, { config, authService });
 
@@ -223,6 +277,8 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
   await registerProfileRoutes(app, { ctx, profileService });
   await registerSocialRoutes(app, { ctx, socialService });
   await registerMessagingRoutes(app, { ctx, messagingService });
+  await registerRoomsRoutes(app, { ctx, roomsService });
+  await registerEventsRoutes(app, { ctx, eventsService });
   await registerNotificationRoutes(app, { notificationService });
   await registerFileRoutes(app, { ctx });
   await registerDevRoutes(app, { ctx });
@@ -239,9 +295,31 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     hub,
     socialService,
     messagingService,
+    roomsService,
+    ...(options.rooms?.socketLimits ? { roomLimits: options.rooms.socketLimits } : {}),
     ...(options.messaging?.socketLimits ? { messagingLimits: options.messaging.socketLimits } : {}),
   });
 
+  const sweepIntervalMs = options.rooms?.sweepIntervalMs ?? 60_000;
+  const swept: { timer: NodeJS.Timeout | null } = { timer: null };
+  if (sweepIntervalMs > 0) {
+    swept.timer = setInterval(() => {
+      void (async () => {
+        try {
+          await roomsService.runExpirySweep();
+          await roomsService.runInvitationExpirySweep();
+          await eventsService.runReminderSweep();
+        } catch (error) {
+          app.log.warn({ err: error }, 'rooms/events sweeper tick failed');
+        }
+      })();
+    }, sweepIntervalMs);
+    swept.timer.unref?.();
+  }
+  app.addHook('onClose', async () => {
+    if (swept.timer) clearInterval(swept.timer);
+  });
+
   await app.ready();
-  return { app, io, ctx };
+  return { app, io, ctx, services: { rooms: roomsService, events: eventsService } };
 }

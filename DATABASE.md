@@ -186,3 +186,47 @@ without DDL), append-only enforcement for `audit_logs` (revoke UPDATE/DELETE or 
   replaces `messages.body` with `[deleted]`; original content is not retained.
 - **Reports** reuse `reports` with `context_type = 'message'`, `context_id = message.id` and
   a minimal `context_snapshot` of conversation/message ids only.
+
+## Phase 6 migration — rooms, events and invites
+
+`packages/database/drizzle/0005_rooms_events.sql` extends the Phase 1 community tables in
+place. The embedded database test now expects **38 tables** (including the new
+`room_join_requests`) and applies `0000`–`0005` on PostgreSQL 19.
+
+### New table
+
+| Table                | Notes                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `room_join_requests` | `id` PK, `room_id` FK cascade, `user_id` FK cascade, `status` (`pending`/`approved`/`rejected`/`cancelled`), `message?`, `responded_by_id` FK set null, `responded_at`, `created_at`; unique partial index `(room_id, user_id) WHERE status = 'pending'`; indexes on `(room_id, status)` and `(user_id, status)` |
+
+### Extended tables
+
+- `rooms`: `category`, `language` (`^[a-z]{2}$` when set), `interests text[]`, `join_policy`
+  (`room_join_policy` enum, default `open`), `is_locked boolean default false`; discovery
+  index `(visibility, status, category)`. Existing `max_members`, `visibility`, `status`,
+  `expires_at`, `owner_id`/`host_id`, `community_id` are reused.
+- `room_memberships`: already has `(room_id, user_id)` PK, `role` (`host`/`co_host`/
+  `moderator`/`participant`), `status` (`active`/`left`/`kicked`/`banned`), joined/left
+  timestamps; service uses upsert on rejoin and blocks rejoin for active bans.
+- `room_invitations`: adds `max_uses integer`, `use_count integer default 0`, `revoked_at`,
+  `revoked_by_id` FK set null; check `use_count >= 0` and `max_uses` between 1 and 1000 with
+  `use_count <= max_uses`; unique partial index `(room_id, invitee_id) WHERE status =
+'pending' AND invitee_id IS NOT NULL`. `token_hash` stores only SHA-256 of link tokens.
+- `room_bans`: existing `(room_id, user_id)` PK, `banned_by_id`, `reason?`, `expires_at?`,
+  `created_at`; active bans are `expires_at IS NULL OR expires_at > now()`.
+- `events`: adds `reminder_sent_at`, `cancelled_at`, `cancelled_by_id` FK set null; partial
+  index `events_reminder_idx (starts_at) WHERE reminder_sent_at IS NULL`.
+- `event_rsvps`: existing `(event_id, user_id)` PK with `status` (`going`/`interested`/
+  `declined`/`not_going`), `created_at`, `updated_at`; service upserts and enforces capacity
+  for `going`.
+- `conversations`: adds `room_id uuid` FK `rooms(id) ON DELETE CASCADE`, unique index
+  `conversations_room_unique`; the check `conversations_kind_target` becomes: direct
+  conversations require `direct_key` and no `room_id`; group conversations allow a room link.
+  Room chat messages use existing `messages` (`conversation_id` FK cascade) and are deleted
+  with the room through the conversation cascade.
+- Notifications: `notification_type` enum gains `event_cancelled` (existing `room_invite`,
+  `event_reminder` and related types are reused).
+
+All room-owned rows (memberships, join requests, invitations, bans, events, conversations,
+messages) cascade on room deletion. Expired temporary rooms are ended by the service sweeper
+(rows kept for history; discovery and joins exclude them).

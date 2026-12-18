@@ -260,3 +260,35 @@ export const MESSAGING_RATE_LIMITS = {
   sendsPerWindow: 20,
   sendsWindowMs: 10_000,
 } as const;
+
+/** Client -> server room events on the authenticated Socket.IO connection. */
+export const ROOM_CLIENT_EVENTS = {
+  subscribe: 'room:subscribe',
+  unsubscribe: 'room:unsubscribe',
+  messageSend: 'room:message:send',
+} as const;
+
+/** Server -> client room state sync events. Published only to the room channel (and target user). */
+export const ROOM_SERVER_EVENTS = {
+  state: 'room:state',
+  updated: 'room:updated',
+  memberJoined: 'room:member_joined',
+  memberLeft: 'room:member_left',
+  closed: 'room:closed',
+  messageNew: 'room:message:new',
+  action: 'room:action',
+} as const;
+
+export type RoomClientEvent = (typeof ROOM_CLIENT_EVENTS)[keyof typeof ROOM_CLIENT_EVENTS];
+export type RoomServerEvent = (typeof ROOM_SERVER_EVENTS)[keyof typeof ROOM_SERVER_EVENTS];
+
+export type RoomAck =
+  | { ok: true; roomId?: string; message?: unknown; room?: unknown }
+  | { ok: false; error: SignalingError };
+
+export const ROOM_RATE_LIMITS = {
+  eventsPerWindow: 60,
+  eventsWindowMs: 10_000,
+  sendsPerWindow: 20,
+  sendsWindowMs: 10_000,
+} as const;

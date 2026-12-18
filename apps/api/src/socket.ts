@@ -19,6 +19,8 @@ import type { MessagingService } from './services/messaging-service.js';
 import type { SocialService } from './services/social-service.js';
 import type { RealtimeBus } from './realtime-bus.js';
 import { attachSocialRealtime } from './social-socket.js';
+import { attachRoomRealtime } from './rooms-socket.js';
+import type { RoomsService } from './services/rooms-service.js';
 
 function parseCookies(header: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
@@ -54,6 +56,13 @@ export interface SocketGatewayDeps {
   hub: RealtimeBus;
   socialService: SocialService;
   messagingService: MessagingService;
+  roomsService: RoomsService;
+  roomLimits?: {
+    eventsPerWindow: number;
+    eventsWindowMs: number;
+    sendsPerWindow: number;
+    sendsWindowMs: number;
+  };
   messagingLimits?: {
     eventsPerWindow: number;
     eventsWindowMs: number;
@@ -162,6 +171,13 @@ export function createSocketGateway(
     ...(deps.messagingLimits ? { limits: deps.messagingLimits } : {}),
   });
 
+  const roomRealtime = attachRoomRealtime(io, {
+    log: app.log,
+    authService: deps.authService,
+    rooms: deps.roomsService,
+    ...(deps.roomLimits ? { limits: deps.roomLimits } : {}),
+  });
+
   io.on('connection', (socket) => {
     const userId = socket.data.userId as string;
     const username = socket.data.username as string;
@@ -183,12 +199,14 @@ export function createSocketGateway(
     signaling.bindSocket(socket);
     matchmaking?.bindSocket(socket);
     socialRealtime.bindSocket(socket);
+    roomRealtime.bindSocket(socket);
   });
 
   app.addHook('onClose', async () => {
     signaling.close();
     matchmaking?.close();
     socialRealtime.close();
+    roomRealtime.close();
     await io.close();
   });
 

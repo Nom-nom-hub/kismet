@@ -4,6 +4,68 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.6.0] — 2026-12-18 — Phase 6: Communities, group video rooms, events and invites
+
+### Added
+
+- **Rooms / communities:** public, private, invite-only and temporary rooms; create, edit,
+  lock/unlock, close/delete; category, tags, interests, language, capacity (default 12, max
+  100), visibility, join policy (open / approval / invite-only), scheduled start and expiry.
+  Membership with roles (`host`, `co_host`, `moderator`, `participant`); join requests and
+  approve/reject; leave; kick, ban, unban; promote/demote; owner protection; server-side
+  capacity, lock, block and room-ban enforcement. Public-room discovery with search and
+  category/tag/language filters, upcoming events and privacy (private/invite-only rooms never
+  listed). Temporary-room and invitation expiry sweeper.
+- **Group video (LiveKit SFU):** server-side token minting via `livekit-server-sdk` with
+  namespaced rooms (`kismet_room_<uuid>`), identity = user id, role-limited grants
+  (`roomAdmin` only for host/co-host/moderator, `canPublishData: false`, 2-hour TTL), secret
+  never sent to the browser. Honest unconfigured state ("Group video is not configured on this
+  server yet.") and 503 token endpoint when `LIVEKIT_ENABLED` is off; no fake grid and no P2P
+  fallback. Nocturne room view with real `livekit-client` connection, participant tiles,
+  active-speaker highlight, camera/mic toggles, device selection, connection quality/state,
+  reconnection, leave, capacity indicator and host/mod controls (mute request, remove
+  participant, lock/unlock, end room). Compose `livekit` profile documented.
+- **Room chat:** real-time room chat using the existing messaging store and Socket.IO room
+  channel (group conversation per room, REST history/send + `room:message:new`), with
+  membership/ban/block authorization and rate limits.
+- **Socket.IO room state sync:** `room:subscribe`, `room:unsubscribe`, `room:message:send`;
+  server events `room:state`, `room:updated`, `room:member_joined`, `room:member_left`,
+  `room:closed`, `room:message:new`, `room:action`; server is the source of truth for roles and
+  moderation.
+- **Events:** create/edit/delete/cancel events tied to rooms (or create a room with the
+  event), title, description, start, duration, timezone, capacity, visibility; `going` /
+  `interested` / `not_going` RSVPs with capacity enforcement; event pages and discovery/Home
+  listings; join-live-room link; automatic reminders 15 minutes before start via notifications
+  (`EVENT_REMINDER_LEAD_MINUTES`); cancellation notifies RSVPs.
+- **Invites:** link tokens for private and invite-only rooms (hashed at rest, shown once) with
+  expiry (default 72 h, max 720 h) and optional max uses (1–100), revocable; username invites
+  for friends; room-invite notifications; invite creation rate limit (20/hour); revoked,
+  expired and used-up invites fail.
+- **Web:** `/rooms`, `/rooms/:id`, `/rooms/join/:token`, `/events`, `/events/:id`; Home
+  upcoming events and Rooms/Events navigation; notification labels/links for room invites,
+  event reminders and event cancellations. No brand or design token changes.
+- **Docs:** `docs/ROOMS.md`, `docs/GROUP_VIDEO.md`, ADR-0015 (LiveKit/SFU and token
+  security), updated API.md, WEBSOCKET_EVENTS.md, DATABASE.md, TESTING.md, PROJECT_STATUS.md
+  and `docs/screenshots/phase-6/README.md`.
+- **Tests:** `rooms.test.ts` (10 API/Socket.IO integration tests on embedded PostgreSQL) and
+  `livekit.test.ts` (4 adapter/token tests); Playwright `e2e/room-flow.spec.ts` (2 browser
+  tests, no LiveKit server required); database migration count updated. 278 unit/integration
+  tests total.
+
+### Changed
+
+- `conversations` adds a nullable `room_id` for room group conversations; Phase 1 community
+  tables extended by migration `0005_rooms_events.sql`.
+- Notification enum adds `event_cancelled`.
+- New dependency: `livekit-server-sdk` (API) and `livekit-client` (web).
+
+### Not verified here
+
+- Real LiveKit media connection and LiveKit admin actions were not run against a live SFU
+  (no Docker/LiveKit in the sandbox); token minting grants, secret isolation and the honest
+  unconfigured boundary are covered by tests. Browser Playwright run and screenshots run on
+  GitHub Actions.
+
 ## [0.5.0] — 2026-12-18 — Phase 5: Social layer
 
 ### Added

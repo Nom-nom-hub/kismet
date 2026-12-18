@@ -1,6 +1,6 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.5.0 · **Phase 5 — Social layer: complete and verified on CI**
+Last updated: 2026-12-18 · Version 0.6.0 · **Phase 6 — Communities, group video rooms, events and invites: complete and verified on CI**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -10,6 +10,77 @@ boundary exists but needs credentials/services to function.
 Nothing below is marked tested unless it was actually run. The build sandbox has no Docker and
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
+
+## Phase 6 verification snapshot (2026-12-18)
+
+- Local sandbox checks run: `npm run format`, `npm run lint` (0 errors), `npm run typecheck`,
+  `npm run test` (278 tests / 27 files), `npm run build`; focused
+  `apps/api/src/__tests__/rooms.test.ts` (10 tests) and `livekit.test.ts` (4 tests) and
+  `@kismet/database` (11 tests) passed.
+- GitHub Actions CI run `__CI_RUN_ID__` on `main` passed both jobs: format/lint/typecheck/test/
+  build and Playwright (10 tests, including `e2e/room-flow.spec.ts`: room create, honest
+  unconfigured LiveKit state + token 503, discover/join, realtime room chat, kick/close,
+  private hidden, invite-only via invite link, capacity).
+- Phase 6 screenshots were captured on CI into `docs/screenshots/phase-6/` (phone + laptop)
+  with a README index; temporary workflows were removed.
+- Not run here: real LiveKit media connection/admin calls (no LiveKit server or Docker in the
+  sandbox; Compose `livekit` profile not started), Docker Compose config validation, TURN/relay
+  (no credentials), browser push (intentionally unbuilt, no VAPID), and multi-replica
+  realtime/rate-limit fan-out.
+
+## Phase 6 summary — communities, group video rooms, events and invites
+
+- Rooms / communities — **State**: **Implemented + Tested**; **Notes**: public, private,
+  invite-only and temporary rooms; create/edit/close/delete; category, tags, interests,
+  language, capacity (default 12, max 100), visibility, join policy (open/approval/invite
+  only), scheduled start, expiry; join requests approve/reject; leave, kick, ban, unban,
+  promote/demote; owner cannot be kicked/banned/demoted; blocks and room bans enforced across
+  discovery, join, invites and chat; server-side capacity/lock checks; expiry sweep ends
+  temporary rooms and expires invitations. Integration tests on embedded PostgreSQL
+  (`apps/api/src/__tests__/rooms.test.ts`, 10 tests).
+- Discovery — **State**: **Implemented + Tested**; **Notes**: public rooms only with search
+  and category/tag/language filters, upcoming public events and soonest event per room;
+  private and invite-only rooms never listed and return 404 to non-members; blocked pairs
+  hidden.
+- Group video (LiveKit SFU) — **State**: **Implemented; token/boundary tested; live media not
+  run**; **Notes**: `LiveKitAdapter` mints server-side tokens with `livekit-server-sdk`
+  (namespaced room `kismet_room_<uuid>`, identity = user id, per-room grants, `roomAdmin`
+  only for host/co-host/moderator, `canPublishData: false`, 2 h TTL, no secret to browser);
+  unconfigured room detail + 503 token endpoint with honest message; real `livekit-client`
+  room panel with participant tiles, active-speaker highlight, mic/camera toggles, device
+  selection, connection state/quality, reconnection, capacity indicator, leave, host/mod
+  controls (mute request, remove, lock, end) and room chat. Adapter tests
+  `livekit.test.ts` (4 tests) verify grants, identity, scoping, unconfigured behavior and no
+  secret leakage; Playwright asserts the honest unconfigured UI/503. Compose `livekit` profile
+  and env vars documented in `docs/GROUP_VIDEO.md`. A real SFU media connection and LiveKit
+  admin calls were not run here.
+- Room chat — **State**: **Implemented + Tested**; **Notes**: room-scoped group conversation
+  in the existing messaging tables, REST history/send and Socket.IO `room:message:send` →
+  `room:message:new`; members only; non-members, blocked and banned users rejected;
+  rate-limited.
+- Socket.IO room state sync — **State**: **Implemented + Tested**; **Notes**:
+  `room:subscribe`/`room:unsubscribe` with server-side access re-check; server events
+  `room:state`, `room:updated`, `room:member_joined`, `room:member_left`, `room:closed`,
+  `room:message:new`, `room:action`; roles and moderation are server-authoritative.
+- Events — **State**: **Implemented + Tested**; **Notes**: events tied to rooms (or create a
+  room with the event), title, description, start, duration, timezone, capacity, visibility;
+  `going`/`interested`/`not_going` RSVPs with capacity enforcement; event list/detail pages,
+  discovery and Home upcoming sections, "join room" when live; reminder sweeper notifies
+  `going`/`interested` 15 minutes before start (`EVENT_REMINDER_LEAD_MINUTES`); cancellation
+  notifies RSVPs (`event_cancelled`).
+- Invites — **State**: **Implemented + Tested**; **Notes**: link tokens for private and
+  invite-only rooms (SHA-256 at rest, returned once, expiry default 72 h / max 720 h, optional
+  max uses 1–100, revocable) and username invites for friends; `room_invite` notifications;
+  revoked/expired/used-up invites fail; creation rate-limited 20/hour.
+- Frontend — **State**: **Implemented + browser-verified on CI**; **Notes**: `/rooms`,
+  `/rooms/:id`, `/rooms/join/:token`, `/events`, `/events/:id`; Nocturne tokens unchanged;
+  room, event and invite notifications labelled/linked; Home upcoming events and shortcuts;
+  Playwright `e2e/room-flow.spec.ts` (2 tests) and screenshots in `docs/screenshots/phase-6/`
+  run on CI.
+- Docs — **State**: **Complete**; **Notes**: `docs/ROOMS.md`, `docs/GROUP_VIDEO.md`,
+  `docs/adr/0015-livekit-sfu-token-security.md`, API.md, WEBSOCKET_EVENTS.md, DATABASE.md,
+  TESTING.md, CHANGELOG.md (0.6.0), PROJECT_STATUS.md,
+  `docs/screenshots/phase-6/README.md`.
 
 ## Phase 5 verification snapshot (2026-12-18)
 
@@ -235,10 +306,10 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Migrations — `0000_initial_schema`, `0001_identity_consent`, `0002` (`calls`) applied to
   real embedded PostgreSQL 19 in tests
 
-## Phase 6–10 — Planned
+## Phase 7–10 — Planned
 
-All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 5 (social)
-is complete; Phase 6 is next.
+All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 6
+(communities, group video rooms, events and invites) is complete; Phase 7 is next.
 
 ## Blocked / requires external configuration
 
@@ -254,8 +325,10 @@ is complete; Phase 6 is next.
 - Age assurance provider — **What is needed**: provider choice + API key + jurisdictions;
   **Blocking phase**: Phase 7
 - Push notifications (optional) — **What is needed**: VAPID keys; **Blocking phase**: Phase 5+
-- Group video (SFU) production — **What is needed**: hosted credentials or self-hosted server
-  with TURN; **Blocking phase**: Phase 6
+- Group video (SFU) production — **What is needed**: run the Compose `livekit` profile or a
+  LiveKit server, set `LIVEKIT_ENABLED=true`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
+  `LIVEKIT_API_SECRET` (and TLS/TURN for production); **Blocking phase**: live group video
+  verification / deploy
 - Object storage for avatars/covers (optional) — **What is needed**: S3-compatible bucket;
   local-disk adapter works now; **Blocking phase**: Phase 2 / 6
 - Error tracking / metrics backend — **What is needed**: endpoint (hooks not implemented);
@@ -271,7 +344,13 @@ is complete; Phase 6 is next.
   sweep and per-user limits live in one API process; a multi-replica deployment would need
   shared timers/limits.
 - **Browser E2E cannot run in this sandbox** (Chromium system libraries missing, no root). It
-  runs in the CI `e2e` job; **passed** there (run `50248428350`, 8 of 8 tests).
+  runs in the CI `e2e` job; **passed** there (run `__CI_RUN_ID__`, 10 of 10 tests).
+- **Group video media was not exercised against a real LiveKit server.** Token minting,
+  grants, secret isolation and the honest unconfigured state are tested; the real
+  `livekit-client` connection, device switching and LiveKit admin API calls are implemented
+  and build/typecheck but not run here. The Compose `livekit` service was not started.
+- **Room/event sweepers and room/invite rate limits are in-process**, same as the signaling
+  timers; a multi-replica deployment would need shared coordination.
 - **Device unplug** is handled from the track `ended` event and tested with a fake track in
   the engine tests; a physical unplug was not exercised.
 - **Docker/Compose, bundled TURN service, TLS TURN and Caddy** have not been executed here;

@@ -1,4 +1,4 @@
-import { userChannel } from '@kismet/realtime';
+import { roomChannel, userChannel } from '@kismet/realtime';
 
 type Emitter = { to(room: string): { emit(event: string, payload: unknown): boolean } };
 
@@ -10,6 +10,7 @@ type Emitter = { to(room: string): { emit(event: string, payload: unknown): bool
 export interface RealtimeBus {
   attach(emitter: Emitter): void;
   emitToUser(userId: string, event: string, payload: unknown): void;
+  emitToRoom(roomId: string, event: string, payload: unknown): void;
 }
 
 export function createRealtimeBus(): RealtimeBus {
@@ -20,6 +21,9 @@ export function createRealtimeBus(): RealtimeBus {
     },
     emitToUser(userId, event, payload) {
       emitter?.to(userChannel(userId)).emit(event, payload);
+    },
+    emitToRoom(roomId, event, payload) {
+      emitter?.to(roomChannel(roomId)).emit(event, payload);
     },
   };
 }

@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Bell, CheckCheck, MessageSquare, ShieldCheck, UserPlus } from 'lucide-react';
+import {
+  Bell,
+  CalendarClock,
+  CheckCheck,
+  MessageSquare,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import type { NotificationDto, NotificationListResponse } from '@kismet/shared';
 import {
   Avatar,
@@ -32,12 +40,30 @@ function labelFor(notification: NotificationDto): string {
           : 'Your password was changed';
     case 'moderation':
       return 'A moderation update is available';
+    case 'room_invite':
+      if (notification.data.kind === 'request_approved') {
+        return `Your request to join ${String(notification.data.roomName ?? 'a room')} was approved`;
+      }
+      return `${notification.actor?.displayName ?? 'A member'} invited you to ${String(notification.data.roomName ?? 'a room')}`;
+    case 'event_reminder':
+      return `${String(notification.data.title ?? 'An event')} starts soon`;
+    case 'event_cancelled':
+      return `${String(notification.data.title ?? 'An event')} was cancelled`;
     default:
       return 'Notification';
   }
 }
 
 function linkFor(notification: NotificationDto): string | null {
+  if (notification.type === 'room_invite' && notification.entityId) {
+    return `/rooms/${notification.entityId}`;
+  }
+  if (
+    (notification.type === 'event_reminder' || notification.type === 'event_cancelled') &&
+    notification.entityId
+  ) {
+    return `/events/${notification.entityId}`;
+  }
   if (notification.type === 'message' && notification.entityId) {
     return `/messages?c=${notification.entityId}`;
   }
@@ -55,6 +81,9 @@ function iconFor(type: NotificationDto['type']) {
   if (type === 'message') return <MessageSquare className="size-4" aria-hidden="true" />;
   if (type === 'security') return <ShieldCheck className="size-4" aria-hidden="true" />;
   if (type === 'matchmaking_reconnect') return <UserPlus className="size-4" aria-hidden="true" />;
+  if (type === 'room_invite') return <Users className="size-4" aria-hidden="true" />;
+  if (type === 'event_reminder' || type === 'event_cancelled')
+    return <CalendarClock className="size-4" aria-hidden="true" />;
   return <Bell className="size-4" aria-hidden="true" />;
 }
 

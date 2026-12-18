@@ -12,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { conversationKindEnum, messageKindEnum } from './enums.js';
+import { rooms } from './communities.js';
 import { users } from './identity.js';
 
 export const conversations = pgTable(
@@ -21,6 +22,8 @@ export const conversations = pgTable(
     kind: conversationKindEnum('kind').notNull().default('direct'),
     /** For direct conversations: '<lower-uuid>:<lower-uuid>' (see directConversationKey). */
     directKey: text('direct_key'),
+    /** For room chat conversations (kind = 'group'); one conversation per room. */
+    roomId: uuid('room_id').references(() => rooms.id, { onDelete: 'cascade' }),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -28,10 +31,11 @@ export const conversations = pgTable(
   },
   (t) => [
     uniqueIndex('conversations_direct_key_unique').on(t.directKey),
+    uniqueIndex('conversations_room_unique').on(t.roomId),
     index('conversations_last_message_idx').on(t.lastMessageAt),
     check(
-      'conversations_direct_key_matches_kind',
-      sql`(${t.kind} = 'direct') = (${t.directKey} is not null)`,
+      'conversations_kind_target',
+      sql`(${t.kind} = 'direct' and ${t.directKey} is not null and ${t.roomId} is null) or (${t.kind} = 'group' and ${t.directKey} is null)`,
     ),
   ],
 );

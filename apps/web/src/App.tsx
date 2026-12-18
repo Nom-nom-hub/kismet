@@ -10,6 +10,11 @@ import { MatchProvider } from './lib/match';
 import { SocialRealtimeProvider } from './lib/social';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Home } from './pages/Home';
+import { Rooms } from './pages/Rooms';
+import { RoomDetail } from './pages/RoomDetail';
+import { RoomInvite } from './pages/RoomInvite';
+import { Events } from './pages/Events';
+import { EventDetail } from './pages/EventDetail';
 import { Discover } from './pages/Discover';
 import { Friends } from './pages/Friends';
 import { Messages } from './pages/Messages';
@@ -158,6 +163,11 @@ export function App() {
               />
               {[
                 { path: '/discover', element: <Discover /> },
+                { path: '/rooms', element: <Rooms /> },
+                { path: '/rooms/join/:token', element: <RoomInvite /> },
+                { path: '/rooms/:id', element: <RoomDetail /> },
+                { path: '/events', element: <Events /> },
+                { path: '/events/:id', element: <EventDetail /> },
                 { path: '/friends', element: <Friends /> },
                 { path: '/messages', element: <Messages /> },
                 { path: '/notifications', element: <Notifications /> },

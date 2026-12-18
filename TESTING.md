@@ -219,3 +219,44 @@ chromium` downloaded the browser, but launching it failed with
   `docs/screenshots/phase-5/` at phone (390×844) and laptop (1440×900) sizes on CI.
 - Run focused locally: `npx vitest run apps/api/src/__tests__/social.test.ts` and
   `npm run test --workspace=@kismet/database`.
+
+## Phase 6 — rooms, group video boundary, events and invites
+
+Local sandbox checks (run and passing):
+
+- `npm run format`, `npm run lint` (0 errors), `npm run typecheck`, `npm run build`.
+- `npm run test` — **278 tests / 27 files** across the workspace, including:
+  - `apps/api/src/__tests__/rooms.test.ts` — **10 integration tests** on real embedded
+    PostgreSQL: room CRUD and discovery privacy, join policies and approval flow, capacity,
+    kick/ban/unban and owner protection, role permissions, private/invite-only hiding, block
+    and room-ban enforcement, live room chat and rejection of non-members/blocked/banned
+    members, event create/RSVP/capacity/cancel/reminder sweep, invite link expiry, max uses
+    and revocation, username invites, and the Socket.IO room controller (state sync, host
+    actions, chat authorization).
+  - `apps/api/src/__tests__/livekit.test.ts` — **4 unit tests**: token grants for host vs
+    participant (identity, namespaced room name, `roomAdmin` only for privileged roles,
+    `canPublishData: false`, expiry), unconfigured adapter behavior (no token, empty public
+    config), no secret leakage into the token or public config, and deterministic room
+    naming.
+  - `@kismet/database` — **11 tests** including migration count (38 tables, `0005` applied).
+  - Existing API, realtime, webrtc, matchmaking, validation, shared and web tests all pass.
+- Playwright (must run on CI; local Chromium unavailable): existing 8 tests plus new
+  `e2e/room-flow.spec.ts` (2 tests) — create a public room in the UI, honest unconfigured
+  group video panel + token endpoint 503 (token minting covered by `livekit.test.ts`),
+  second user discovers and joins, real-time room chat both ways, kick and room close
+  notices/redirect, private room hidden from discovery/direct access, invite-only room joined
+  via link invite, capacity indicator.
+
+Run only on CI:
+
+- `npm run test:e2e` / Playwright room flow (needs Chromium and the local stack).
+- `npm run screenshots` — writes Phase 6 screens (`rooms-discovery`, `room-page`,
+  `room-video-unconfigured`, `events-list`, `event-page` plus existing screens) to
+  `docs/screenshots/phase-6/` at phone and laptop sizes.
+
+Not run / requires external setup:
+
+- Real LiveKit media connection and LiveKit admin API calls (no LiveKit server or Docker in
+  the sandbox). The Compose `livekit` profile is provided but was not started here. See
+  [GROUP_VIDEO.md](docs/GROUP_VIDEO.md).
+- Docker Compose stack validation (`docker compose config`).
