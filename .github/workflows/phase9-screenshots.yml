@@ -1,0 +1,42 @@
+name: Phase 9 screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    name: Capture Phase 9 screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Capture screenshots
+        run: npm run screenshots:phase9
+
+      - name: Commit screenshots and remove workflow
+        run: |
+          git config user.name "freebuff-bot"
+          git config user.email "freebuff-bot@users.noreply.github.com"
+          git rm -q .github/workflows/phase9-screenshots.yml
+          git add -A docs/screenshots/phase-9
+          if git diff --cached --quiet; then
+            echo "No screenshot changes"
+          else
+            git commit -m "docs: capture Phase 9 screenshots"
+            git push origin HEAD:main
+          fi
