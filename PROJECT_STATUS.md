@@ -1,7 +1,7 @@
 # Kismet — Project Status
 
-Last updated: 2026-12-18 · Version 0.3.0 · **Phase 3 — Realtime calls (1:1 signaling and WebRTC): complete,
-with the relay/TURN and Compose paths not verified here**
+Last updated: 2026-12-18 · Version 0.4.0 · **Phase 4 — Matchmaking: complete, with the Redis
+lock path not exercised here (no Redis in the sandbox) and Redis/relay/TURN not verified**
 
 Legend: **Implemented** = code exists · **Tested** = covered by passing automated tests that
 were actually run · **Partial** = some real functionality, not complete · **Planned** = not
@@ -11,6 +11,45 @@ boundary exists but needs credentials/services to function.
 Nothing below is marked tested unless it was actually run. The build sandbox has no Docker and
 no TURN server, and its Chromium cannot launch (missing system libraries, no root), so
 Chromium-based browser tests and the relay path are run on GitHub Actions runners.
+
+## Phase 4 summary — matchmaking
+
+- Queue engine and atomic pairing — **State**: **Implemented + Tested (PostgreSQL path)**;
+  **Notes**: `matchmaking_queue` (one row per member, PK) + one transaction per pairing under
+  `pg_advisory_xact_lock`; optional Redis distributed lock when `REDIS_URL` is set falls back
+  to the PostgreSQL lock. Unique partial indexes enforce one active match per member and one
+  active call per user. 12 concurrent joins against real embedded PostgreSQL produced 6 clean
+  pairs, no self-match, no double queue, 6 active calls; concurrent duplicate join gave one
+  success and one `ALREADY_QUEUED`; concurrent blocked pair never matched. Redis lock path is
+  **implemented but not run** (no Redis server here).
+- Filters and scoring — **State**: **Implemented + Tested**; **Notes**: optional shared
+  interests, language, topic (profile interest), region (`any`/`same_country`/`same_timezone`,
+  no exact location), widen-if-waiting; mutual filter compatibility; weights interests 0.35,
+  language 0.25, topic 0.20, region/timezone 0.20; pure unit tests in `@kismet/matchmaking`.
+- Fairness and avoidance — **State**: **Implemented + Tested**; **Notes**: FIFO within
+  compatibility (longest-waiting compatible member wins); recently-met avoidance blocks pairs
+  inside the avoid window and deprioritizes pairs inside the escalation window with escalating
+  penalty; honest `matchmaking:no_match` state plus auto-widen and manual widen.
+- Lifecycle — **State**: **Implemented + Tested**; **Notes**: join, leave, status with live
+  position and wait estimate, timeout, skip with per-day limit (`matchmaking_skips`),
+  duplicate prevention, match TTL/expiry (`expires_at`), disconnect grace for queued members
+  and reconnect restore for calls/matches, blocks enforced both ways, banned/suspended/
+  matchmaking-restricted accounts refused.
+- Events and call handoff — **State**: **Implemented + Tested**; **Notes**: `matchmaking:*`
+  events on the Phase 3 authenticated Socket.IO layer, acks with shared error codes, rate
+  limits, session re-check; matched members get a Phase 3 `calls` record (`call.ringing` for
+  caller, `call.incoming` for callee); `call.ended` outcomes `completed`/`skipped`/`expired`/
+  `peer_left` close the linked match; no emails or private fields in events or logs.
+- Database — **State**: **Implemented + Tested**; **Notes**: migration `0003_matchmaking`
+  extends `matches` (call_id, filters, expires_at, pair-history index, active-match unique
+  indexes, outcome check) and adds `matchmaking_queue` and `matchmaking_skips`; no media stored.
+  Audit entries for join/leave/match/skip/timeout/expire/end.
+- Frontend — **State**: **Implemented**; `/match` page in Nocturne (filters, queue position/
+  wait, cancel, widen, matched state handing into the call overlay, skip in the call overlay,
+  no-match/timeout/error/reconnect states); Home "Start matching" entry point and Match nav
+  link; no token or brand changes. Reducer unit tests pass; browser flow runs in CI.
+- Docs — **State**: **Complete**; `docs/MATCHMAKING.md`, `docs/adr/0013-matchmaking-queue-and-redis-fallback.md`,
+  and updates to API.md, WEBSOCKET_EVENTS.md, DATABASE.md, TESTING.md, CHANGELOG.md.
 
 ## Phase 3 summary — realtime calls
 
@@ -95,23 +134,24 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
   `react-refresh/only-export-components` in `apps/web/src/lib/auth.tsx` and
   `apps/web/src/lib/call.tsx`)
 - `npm run typecheck` — **Result**: Passed (exit 0) across all workspaces
-- `npm run test` — **Result**: Passed (exit 0): 15 workspaces, 22 test files, 214 tests
-  (`@kismet/api` 49 = app 8 + errors 5 + identity 19 + signaling 17; `@kismet/web` 23 =
-  landing 2 + identity 8 + call engine 11; `@kismet/config` 12; `@kismet/database` 11; other
-  workspaces as in Phase 2)
+- `npm run test` — **Result**: Passed (exit 0): 15 workspaces, 24 test files, 249 tests
+  (`@kismet/api` 63 = app 8 + errors 5 + identity 19 + signaling 17 + matchmaking 14;
+  `@kismet/web` 28 = landing 2 + identity 8 + call engine 11 + match engine 5;
+  `@kismet/matchmaking` 24; `@kismet/config` 12; `@kismet/database` 11; other workspaces as in
+  Phase 2)
 - `npm run build` — **Result**: Passed (exit 0): web + admin Vite builds and api tsup bundle
-- Playwright (`npm run test:e2e`, auth flow + two-context call flow) — **Result**: NOT runnable
-  in the build sandbox (Chromium fails to launch: missing `libglib2.0.so.0` and other system
-  libraries, no root). Executed in the CI `e2e` job; outcome: **Passed** (6 of 6 Playwright
-  tests in run `50229869449`, run 87)
+- Playwright (`npm run test:e2e`, auth flow + two-context call flow + two-context
+  matchmaking flow) — **Result**: NOT runnable in the build sandbox (Chromium fails to launch:
+  missing `libglib2.0.so.0` and other system libraries, no root). Executed in the CI `e2e`
+  job; Phase 4 outcome recorded below after the CI run.
 - `npm run screenshots` — **Result**: run on the CI runner; 26 PNGs committed (see above)
 - Docker Compose `up` / `docker compose config` — **Result**: **NOT RUN** — no Docker in the
   build environment
 - Relayed call through real coturn — **Result**: **NOT RUN** — no TURN server; needs a machine
   with Docker or a TURN server
-- GitHub Actions CI — **Result**: **Green** (run `50229869449`, run 87 on commit `b1166b7`:
-  conclusion `success`; both the `check` job — format, lint, typecheck, 214 tests, build — and
-  the `e2e` job — 6 Playwright tests — passed)
+- GitHub Actions CI — **Result**: Phase 4 CI run pending on this commit; the Phase 3 baseline
+  was green (run `50229869449`, run 87: 214 tests + 6 Playwright tests). Phase 4 run details
+  are added after the run.
 
 ## Phase 2 summary (still valid)
 
@@ -133,10 +173,10 @@ Chromium-based browser tests and the relay path are run on GitHub Actions runner
 - Migrations — `0000_initial_schema`, `0001_identity_consent`, `0002` (`calls`) applied to
   real embedded PostgreSQL 19 in tests
 
-## Phase 4–10 — Planned
+## Phase 5–10 — Planned
 
-All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 4
-(matchmaking) is next.
+All later product functionality is planned. See [ROADMAP.md](ROADMAP.md). Phase 5 (social)
+is next.
 
 ## Blocked / requires external configuration
 

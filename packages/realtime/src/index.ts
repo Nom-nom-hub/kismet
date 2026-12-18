@@ -98,6 +98,8 @@ export const CALL_SERVER_EVENTS = {
   ended: 'call.ended',
   active: 'call.active',
   peerRejoined: 'call.peer_rejoined',
+  /** Sent to the caller when matchmaking starts a call automatically. */
+  ringing: 'call.ringing',
 } as const;
 
 export type CallClientEvent = (typeof CALL_CLIENT_EVENTS)[keyof typeof CALL_CLIENT_EVENTS];
@@ -112,6 +114,8 @@ export const CALL_END_REASONS = [
   'session_ended',
   'session_expired',
   'replaced',
+  'skipped',
+  'expired',
 ] as const;
 export type CallEndReason = (typeof CALL_END_REASONS)[number];
 
@@ -147,3 +151,84 @@ export interface SignalingRateLimits {
   icePerWindow: number;
   iceWindowMs: number;
 }
+
+/** Client -> server matchmaking events on the authenticated Socket.IO connection. */
+export const MATCHMAKING_CLIENT_EVENTS = {
+  join: 'matchmaking:join',
+  leave: 'matchmaking:leave',
+  status: 'matchmaking:status',
+  skip: 'matchmaking:skip',
+  widen: 'matchmaking:widen',
+} as const;
+
+/** Server -> client matchmaking events. Payloads never contain emails or private fields. */
+export const MATCHMAKING_SERVER_EVENTS = {
+  queued: 'matchmaking:queued',
+  status: 'matchmaking:status',
+  matched: 'matchmaking:matched',
+  noMatch: 'matchmaking:no_match',
+  timeout: 'matchmaking:timeout',
+  left: 'matchmaking:left',
+  ended: 'matchmaking:ended',
+} as const;
+
+export type MatchmakingClientEvent =
+  (typeof MATCHMAKING_CLIENT_EVENTS)[keyof typeof MATCHMAKING_CLIENT_EVENTS];
+export type MatchmakingServerEvent =
+  (typeof MATCHMAKING_SERVER_EVENTS)[keyof typeof MATCHMAKING_SERVER_EVENTS];
+
+export type MatchRegionPreference = 'any' | 'same_country' | 'same_timezone';
+
+export interface MatchmakingFiltersPayload {
+  sharedInterests: boolean;
+  language: string | null;
+  topic: string | null;
+  region: MatchRegionPreference;
+  widenIfWaiting: boolean;
+}
+
+export type MatchmakingQueueState = 'idle' | 'queued' | 'matched';
+
+export interface MatchmakingStatusPayload {
+  state: MatchmakingQueueState;
+  position?: number;
+  estimatedWaitSeconds?: number;
+  waitingSince?: string;
+  filters?: MatchmakingFiltersPayload;
+  widenAvailable?: boolean;
+  widened?: boolean;
+  noMatch?: boolean;
+  /** Present when state is `matched` (for example after a reconnect). */
+  matchId?: string;
+  callId?: string;
+}
+
+export interface MatchmakingMatchedPayload {
+  matchId: string;
+  callId: string;
+  role: 'caller' | 'callee';
+  mode: 'random' | 'interest' | 'language' | 'topic' | 'region' | 'community' | 'event';
+  peer: CallPeerSummary;
+  /** Shared interest names only; no ids, emails or private profile fields. */
+  sharedInterests: string[];
+  /** First common language code, or null when there is none. */
+  commonLanguage: string | null;
+  filters: MatchmakingFiltersPayload;
+  expiresAt: string;
+}
+
+export type MatchmakingAck =
+  | {
+      ok: true;
+      state?: MatchmakingStatusPayload;
+      requeued?: boolean;
+      skippedToday?: number;
+      skipLimit?: number;
+    }
+  | { ok: false; error: SignalingError };
+
+/** Per-user sliding-window limits for matchmaking events. */
+export const MATCHMAKING_RATE_LIMITS = {
+  eventsPerWindow: 30,
+  eventsWindowMs: 10_000,
+} as const;

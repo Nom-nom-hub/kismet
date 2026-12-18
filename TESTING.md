@@ -23,8 +23,8 @@ Run one workspace: `npm run test -w @kismet/ui`, `npm run test -w @kismet/api`, 
   `http://localhost:3000`. Open `http://localhost:3000`; demo login is `mira@kismet.local` /
   `kismet-demo-password`. Verification and reset links are not emailed; the UI shows them as
   "Local development mode: no email was sent." (also listed at `GET /api/v1/dev/inbox`).
-- `npm run test:e2e` runs the Playwright specs (`e2e/auth-flow.spec.ts` and
-  `e2e/call-flow.spec.ts`) against the same embedded stack. `e2e/global-setup.ts` calls
+- `npm run test:e2e` runs the Playwright specs (`e2e/auth-flow.spec.ts`,
+  `e2e/call-flow.spec.ts` and `e2e/match-flow.spec.ts`) against the same embedded stack. `e2e/global-setup.ts` calls
   `startStack()` (`e2e/stack.ts`) to boot it and waits for API + web, then
   `global-teardown.ts` stops child processes and the database. It needs Playwright's
   Chromium and its system libraries (`npx playwright install --with-deps chromium`).
@@ -132,6 +132,35 @@ chromium` downloaded the browser, but launching it failed with
 - **Screenshots**: `npm run screenshots` ran on a Linux CI runner against the local stack;
   the hosted preview browser in the build session could not reach localhost.
 
+## Phase 4 verification
+
+- **Unit (`packages/matchmaking`).** Scoring weights/symmetry, timezone closeness, region rules,
+  mutual optional filters, widening, recently-met avoidance tiers and escalating penalty, FIFO
+  fairness, queue estimate and call-end → outcome mapping (24 tests).
+- **Web unit (`apps/web`).** `match-engine.test.ts` covers the matchmaking reducer: queue
+  position/wait, no-match, matched handoff, ended outcomes, timeout, error, reconnect, leave.
+- **API integration (`apps/api/src/__tests__/matchmaking.test.ts`, real Socket.IO + real
+  embedded PostgreSQL).** Join/queued/status/leave; duplicate join and matched-again rejected
+  with `CONFLICT`; matched payloads carry match/call id, role, peer card, shared interests and
+  common language and contain no email/password; linked `calls` row is reused; topic filter
+  waits honestly and emits `no_match`; auto-widen; queue timeout; skip ends match/call as
+  `skipped`, requeues, enforces the daily limit with `RATE_LIMITED`; hangup → `completed`;
+  unrecovered disconnect → `peer_left` with peer notification; reconnect within grace restores
+  match and call; blocks enforced both ways; restricted/suspended accounts refused; TTL
+  sweeper expires a stale match.
+- **Concurrency (same file).** 12 members join concurrently against real embedded PostgreSQL
+  (pool of 8): exactly 6 matches, no self-match, no duplicate participant, no double queue,
+  6 active calls; two concurrent joins for one member yield one success and one
+  `ALREADY_QUEUED`; a concurrent blocked pair never matches. The Redis distributed lock path is
+  **not exercised** in this sandbox (no Redis server).
+- **Browser E2E.** `e2e/match-flow.spec.ts`: two Chromium contexts press Start matching on the
+  match page (one via the Home entry point), see queued state, get matched, accept the
+  automatic call invitation, connect with live video frames and hang up. Runs in the CI `e2e`
+  job; results are in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+- **Not run here:** Redis-backed coordination against a real Redis server, multi-replica
+  sweeper behavior, and real TURN/relay calls (unchanged from Phase 3). Chromium cannot launch
+  in this sandbox, so Playwright runs only on CI.
+
 ## Not covered yet (and how later phases test it)
 
 - **Passkeys/WebAuthn** (planned): unit + integration tests for challenge/verify and browser
@@ -159,8 +188,8 @@ chromium` downloaded the browser, but launching it failed with
 - Put tests in `src/__tests__/<name>.test.ts(x)` inside the workspace that owns the code.
 - React tests: import `@testing-library/jest-dom/vitest` setup via the workspace `vitest.config.ts`
   (jsdom + `src/test/setup.ts` that calls `cleanup()` after each test).
-- Database/API integration tests: use `startEmbeddedDatabase()` from `@kismet/database/testing`
-  and `runMigrations(pool)` from `@kismet/database/migrator` in
+- Database/API integration tests: use `startEmbeddedDatabase()` from
+  `@kismet/database/testing` and `runMigrations(pool)` from `@kismet/database/migrator` in
   `beforeAll` with a generous timeout (120 s); always stop the database in `afterAll`.
 - Do not mock the database when a real embedded PostgreSQL can prove the behaviour. Do not
   stub an external service and call it verified.

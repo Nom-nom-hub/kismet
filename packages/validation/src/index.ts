@@ -6,6 +6,7 @@ import { uuidSchema } from './primitives.js';
 export * from './primitives.js';
 export * from './identity.js';
 export * from './realtime.js';
+export * from './matchmaking.js';
 
 export const reportCategorySchema = z.enum(REPORT_CATEGORY_IDS);
 

@@ -105,6 +105,17 @@ const baseServerConfigSchema = z.object({
   /** Local-disk storage root for uploaded avatars. */
   UPLOAD_DIR: z.string().min(1).max(500).default('./data/uploads'),
 
+  /** Matchmaking queue and match lifecycle (seconds unless noted). */
+  MATCHMAKING_QUEUE_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
+  MATCHMAKING_NO_MATCH_NOTICE_SECONDS: z.coerce.number().int().min(1).max(600).default(20),
+  MATCHMAKING_WIDEN_AFTER_SECONDS: z.coerce.number().int().min(1).max(600).default(20),
+  MATCHMAKING_DISCONNECT_GRACE_SECONDS: z.coerce.number().int().min(1).max(120).default(15),
+  MATCHMAKING_MATCH_TTL_SECONDS: z.coerce.number().int().min(10).max(86400).default(3600),
+  MATCHMAKING_SKIP_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(50),
+  MATCHMAKING_AVOID_WINDOW_MINUTES: z.coerce.number().int().min(0).max(43200).default(120),
+  MATCHMAKING_AVOID_ESCALATION_HOURS: z.coerce.number().int().min(0).max(8760).default(168),
+  MATCHMAKING_AVG_MATCH_SECONDS: z.coerce.number().int().min(1).max(600).default(15),
+
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(10),
   AUTH_RATE_LIMIT_WINDOW: z.string().min(2).max(32).default('15 minutes'),
 });
@@ -190,7 +201,7 @@ export class ConfigError extends Error {
 }
 
 /** Formats issues as `ENV_VAR: message`. Values are never included. */
-function formatConfigIssues(error: z.ZodError): string[] {
+export function formatConfigIssues(error: z.ZodError): string[] {
   return error.issues.map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`);
 }
 

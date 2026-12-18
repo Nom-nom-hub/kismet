@@ -31,6 +31,34 @@ receives the connect ack and the `hello` event carrying the member's username.
 `hello`/`presence:ping` are plain Socket.IO events; the enveloped event catalogue below is
 reserved for Phase 3 onwards.
 
+## Phase 4 status — matchmaking
+
+Matchmaking uses named `matchmaking:*` events on the same session-authenticated Socket.IO
+connection (no REST routes). Every client event is validated with a Zod schema from
+`@kismet/validation`, re-checks the session, is rate limited (30 events / 10 s per member) and
+answers with an ack `{ ok: true, state?, requeued?, skippedToday?, skipLimit? }` or
+`{ ok: false, error: { code, message } }`. Server events go to the member's per-user channel.
+
+| Direction       | Event                  | Payload                                                                                                                                                                | Who / when                                                                                                                                   |
+| --------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| client → server | `matchmaking:join`     | `{ filters?: { sharedInterests?, language?, topic?, region?, widenIfWaiting? } }`                                                                                      | any eligible member not queued/matched/in a call; duplicate join → `CONFLICT`; ineligible → `FORBIDDEN`; invalid filter → `VALIDATION_ERROR` |
+| client → server | `matchmaking:leave`    | `{}`                                                                                                                                                                   | queued member; removes the queue row and emits `matchmaking:left`                                                                            |
+| client → server | `matchmaking:status`   | `{}`                                                                                                                                                                   | any member; returns and emits current status; for an active match also re-emits `matchmaking:matched` (restores peer info)                   |
+| client → server | `matchmaking:widen`    | `{}`                                                                                                                                                                   | queued member; relaxes filters and tries to pair immediately                                                                                 |
+| client → server | `matchmaking:skip`     | `{ matchId }`                                                                                                                                                          | member in that active match; daily skip limit (`RATE_LIMITED` over limit, match stays active); ends call+match `skipped`, requeues skipper   |
+| server → client | `matchmaking:queued`   | `{ state: 'queued', position, estimatedWaitSeconds, waitingSince, filters, widenAvailable, widened, noMatch }`                                                         | after join, widen or requeue                                                                                                                 |
+| server → client | `matchmaking:status`   | same status payload, or `{ state: 'idle' }` / `{ state: 'matched', matchId, callId }`                                                                                  | live position/estimate updates while queued and on request                                                                                   |
+| server → client | `matchmaking:matched`  | `{ matchId, callId, role: 'caller' or 'callee', mode, peer: { id, username, displayName, avatarUrl }, sharedInterests: string[], commonLanguage, filters, expiresAt }` | both matched members; followed by `call.ringing` (caller) and `call.incoming` (callee)                                                       |
+| server → client | `matchmaking:no_match` | `{ since, suggestion: 'widen_or_wait', message }`                                                                                                                      | queued member with restrictive filters after the no-match delay (still queued)                                                               |
+| server → client | `matchmaking:timeout`  | `{ reason: 'timeout' }`                                                                                                                                                | queued member whose wait timed out; queue row removed                                                                                        |
+| server → client | `matchmaking:left`     | `{ state: 'idle' }`                                                                                                                                                    | after leaving the queue                                                                                                                      |
+| server → client | `matchmaking:ended`    | `{ matchId, callId, outcome: 'completed' or 'skipped' or 'expired' or 'peer_left' }`                                                                                   | both members when a match ends (call ended, skip or TTL expiry)                                                                              |
+
+Call events gained `call.ringing` (server → caller when a match starts a call automatically);
+`call.ended` reasons gained `skipped` and `expired`. Match events never include emails, dates
+of birth, block lists or exact locations. See [docs/MATCHMAKING.md](docs/MATCHMAKING.md) and
+[ADR-0013](docs/adr/0013-matchmaking-queue-and-redis-fallback.md).
+
 ## Phase 3 status — 1:1 call signaling
 
 The gateway now handles 1:1 call signaling as named Socket.IO events on the same
@@ -115,14 +143,7 @@ block, kick, restriction or match end.
 
 ## Planned event catalogue (later phases)
 
-### Phase 4 — Matchmaking
-
-- Client → server: `matchmaking.join` (mode + preferences), `matchmaking.leave`,
-  `matchmaking.skip`, `matchmaking.reconnect`.
-- Server → client: `matchmaking.queued` (position estimate, no other user ids),
-  `matchmaking.found` (match id + public peer card only if privacy allows), `matchmaking.timeout`,
-  `matchmaking.cancelled`, `matchmaking.error`.
-- No private data (emails, DOB, IPs, block lists) in match events.
+Phase 4 matchmaking is implemented above with named events (`matchmaking:*`).
 
 ### Phase 5 — Social
 
@@ -175,4 +196,7 @@ socket.emit('rtc.offer', { event: 'rtc.offer', payload: { matchId, sdp } });
   `hello` (`apps/api/src/__tests__/identity.test.ts`).
 - Phase 3 adds integration tests: invalid envelope rejected; events for channels the socket
   has not joined are rejected; per-event rate limits enforced.
-- Phase 3/6 add browser-context tests with two peers for signaling + media negotiation.
+- Phase 3 adds browser-context tests with two peers for signaling + media negotiation.
+- Phase 4 adds `apps/api/src/__tests__/matchmaking.test.ts` (Socket.IO join/status/matched/
+  leave/timeout/skip/reconnect/block/restriction/expiry plus concurrent joins against embedded
+  PostgreSQL) and `e2e/match-flow.spec.ts` (two browser contexts matched into a live call).

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
 import { Server as SocketIOServer } from 'socket.io';
 import type { ServerConfig } from '@kismet/config';
 import type { Database } from '@kismet/database';
@@ -9,6 +10,11 @@ import { createCallService } from './services/call-service.js';
 import type { AuthService } from './services/auth-service.js';
 import type { SessionHooks } from './services/session-hooks.js';
 import { attachCallSignaling, type SignalingOptions } from './signaling.js';
+import { attachMatchmaking, type MatchmakingController } from './matchmaking.js';
+import {
+  createMatchmakingService,
+  type MatchmakingOptions,
+} from './services/matchmaking-service.js';
 
 function parseCookies(header: string | undefined): Record<string, string> {
   const result: Record<string, string> = {};
@@ -32,8 +38,15 @@ export interface SocketGatewayDeps {
   authService: AuthService;
   hooks: SessionHooks;
   db: Database;
+  redis?: Redis | null;
   /** Overrides for tests (ring timeout, disconnect grace, rate limits). */
   signaling?: SignalingOptions;
+  /** Matchmaking overrides for tests (timers, skip limits, sweeper tick). */
+  matchmaking?: {
+    options?: MatchmakingOptions;
+    sweepIntervalMs?: number;
+    limits?: { eventsPerWindow: number; eventsWindowMs: number };
+  };
 }
 
 /**
@@ -82,12 +95,47 @@ export function createSocketGateway(
     }
   });
 
+  let matchmaking: MatchmakingController | null = null;
   const signaling = attachCallSignaling(io, {
     log: app.log,
     authService: deps.authService,
     callService: createCallService(deps.db),
     hooks: deps.hooks,
-    options: deps.signaling,
+    options: {
+      ...deps.signaling,
+      onCallEnded: async (call) => {
+        await matchmaking?.handleCallEnded(call);
+      },
+    },
+  });
+  const matchmakingService = createMatchmakingService({
+    db: deps.db,
+    redis: deps.redis,
+    options: {
+      queueTimeoutMs: config.MATCHMAKING_QUEUE_TIMEOUT_SECONDS * 1000,
+      noMatchAfterMs: config.MATCHMAKING_NO_MATCH_NOTICE_SECONDS * 1000,
+      widenAfterMs: config.MATCHMAKING_WIDEN_AFTER_SECONDS * 1000,
+      disconnectGraceMs: config.MATCHMAKING_DISCONNECT_GRACE_SECONDS * 1000,
+      matchTtlMs: config.MATCHMAKING_MATCH_TTL_SECONDS * 1000,
+      skipDailyLimit: config.MATCHMAKING_SKIP_DAILY_LIMIT,
+      avoidWindowMs: config.MATCHMAKING_AVOID_WINDOW_MINUTES * 60 * 1000,
+      escalationWindowMs: config.MATCHMAKING_AVOID_ESCALATION_HOURS * 3600 * 1000,
+      avgMatchSeconds: config.MATCHMAKING_AVG_MATCH_SECONDS,
+      ...(deps.matchmaking?.options ?? {}),
+    },
+  });
+  matchmaking = attachMatchmaking(io, {
+    log: app.log,
+    db: deps.db,
+    authService: deps.authService,
+    service: matchmakingService,
+    signaling,
+    options: {
+      ...(deps.matchmaking?.sweepIntervalMs !== undefined
+        ? { sweepIntervalMs: deps.matchmaking.sweepIntervalMs }
+        : {}),
+      ...(deps.matchmaking?.limits ? { limits: deps.matchmaking.limits } : {}),
+    },
   });
 
   io.on('connection', (socket) => {
@@ -109,10 +157,12 @@ export function createSocketGateway(
       }
     });
     signaling.bindSocket(socket);
+    matchmaking?.bindSocket(socket);
   });
 
   app.addHook('onClose', async () => {
     signaling.close();
+    matchmaking?.close();
     await io.close();
   });
 

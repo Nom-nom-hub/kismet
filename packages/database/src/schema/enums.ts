@@ -58,7 +58,11 @@ export const matchStatusEnum = pgEnum('match_status', [
   'expired',
 ]);
 
-export const regionPreferenceEnum = pgEnum('region_preference', ['any', 'same_country']);
+export const regionPreferenceEnum = pgEnum('region_preference', [
+  'any',
+  'same_country',
+  'same_timezone',
+]);
 
 export const conversationKindEnum = pgEnum('conversation_kind', ['direct', 'group']);
 

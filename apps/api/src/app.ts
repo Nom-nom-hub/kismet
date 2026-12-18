@@ -12,6 +12,7 @@ import { LIMITS, errorEnvelope } from '@kismet/shared';
 import type { AppContext } from './context.js';
 import { AppError, toErrorEnvelope } from './errors.js';
 import type { SignalingOptions } from './signaling.js';
+import type { MatchmakingOptions } from './services/matchmaking-service.js';
 import { registerAuthPlugin } from './plugins/auth.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDevRoutes } from './routes/dev.js';
@@ -36,6 +37,12 @@ export interface BuildAppOptions {
   logger?: boolean;
   /** Overrides for call signaling timers and rate limits (tests only). */
   signaling?: SignalingOptions;
+  /** Overrides for matchmaking timers, limits and sweeper tick (tests only). */
+  matchmaking?: {
+    options?: MatchmakingOptions;
+    sweepIntervalMs?: number;
+    limits?: { eventsPerWindow: number; eventsWindowMs: number };
+  };
 }
 
 export interface KismetApp {
@@ -196,7 +203,9 @@ export async function buildApp(options: BuildAppOptions): Promise<KismetApp> {
     authService,
     hooks: sessionHooks,
     db,
+    redis,
     signaling: options.signaling,
+    matchmaking: options.matchmaking,
   });
 
   await app.ready();

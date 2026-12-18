@@ -699,6 +699,22 @@ export class CallEngine {
         });
         return;
       }
+      case CALL_SERVER_EVENTS.ringing: {
+        if (!callId || !payload.peer) return;
+        const busy = !['idle', 'ended', 'failed', 'media-denied'].includes(this.state.phase);
+        if (busy) return;
+        this.resetMedia();
+        if (!(await this.acquireMedia())) return;
+        try {
+          await this.ensureIceConfig();
+        } catch {
+          this.dispatch({ type: 'failed', message: 'Could not load the call configuration.' });
+          this.resetMedia();
+          return;
+        }
+        this.dispatch({ type: 'outgoing', callId, peer: payload.peer });
+        return;
+      }
       case CALL_SERVER_EVENTS.active: {
         if (!callId || !payload.peer || !payload.role || !payload.status) return;
         const busyWithOther =

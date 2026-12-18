@@ -42,12 +42,18 @@ Counts in the initial migration: **33 tables, 28 enums, 114 constraints** (PK/FK
 
 ### Matching (schema/matching.ts)
 
-| Table     | Key columns / constraints                                                                                                                                                                                                                                                                                  |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `matches` | id PK, user_a_id / user_b_id FK cascade, a ≠ b, kind (random/interest/language/topic/region/community/event), status (active/ended/skipped/disconnected/expired), initiator_id FK set null, started_at, ended_at ≥ started_at, ended_reason; indexes on (user_a, started_at), (user_b, started_at), status |
+| Table               | Key columns / constraints                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `matches`           | id PK, user_a_id / user_b_id FK cascade, a ≠ b, kind (random/interest/language/topic/region/community/event), status (active/ended/skipped/disconnected/expired), initiator_id FK set null, call_id FK set null, filters jsonb, started_at, expires_at, ended_at ≥ started_at, ended_reason (null or completed/skipped/expired/peer_left); indexes on (user_a, started_at), (user_b, started_at), status, call_id, pair `(least(user_a,user_b), greatest(user_a,user_b), started_at)`; partial unique indexes `matches_one_active_user_a_idx` / `matches_one_active_user_b_idx` (one active match per member) |
+| `matchmaking_queue` | Ephemeral waiting room: user_id PK FK cascade (one queue entry per member), filters jsonb, joined_at, joined_seq bigserial, disconnected_at, widened_at, no_match_notified_at; index on (joined_at, joined_seq). Rows are deleted on pair, leave, timeout or disconnect grace expiry                                                                                                                                                                                                                                                                                                                          |
+| `matchmaking_skips` | Daily skip counter: PK (user_id, day), count ≥ 0, day `YYYY-MM-DD` UTC; used to enforce the configurable skip limit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
-Live queue state is **not** in PostgreSQL; it lives in Redis (Phase 4). `matches` is the
-durable history used for recently-met avoidance and analytics.
+`matches` is the durable history used for recently-met avoidance, safety evidence and
+analytics; no video or audio is stored. Queue rows are ephemeral and live in PostgreSQL
+(`matchmaking_queue`) so local dev and tests need no Redis; when `REDIS_URL` is set, Redis is
+used only for a short distributed pairing lock (ephemeral coordination, no personal data). See
+[docs/MATCHMAKING.md](docs/MATCHMAKING.md) and
+[ADR-0013](docs/adr/0013-matchmaking-queue-and-redis-fallback.md).
 
 ### Messaging (schema/messaging.ts)
 
@@ -109,6 +115,13 @@ self-declared date of birth is a policy gate, not proof of age, and the age-assu
 provider adapter (`AGE_ASSURANCE_PROVIDER=none`) is a Phase 7 item
 ([ADR-0007](docs/adr/0007-age-assurance-boundary.md)). The columns are nullable so existing
 seeded/demo rows remain valid.
+
+### Phase 4 matchmaking (`0003_matchmaking`)
+
+`0003_matchmaking.sql` adds `same_timezone` to `region_preference`, creates
+`matchmaking_queue` and `matchmaking_skips`, and extends `matches` with `call_id`, `filters`,
+`expires_at`, the pair-history index, the two partial unique active-match indexes and the
+outcome check constraint. No media columns exist.
 
 ## 3. Migration workflow
 

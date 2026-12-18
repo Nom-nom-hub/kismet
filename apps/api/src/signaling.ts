@@ -28,6 +28,8 @@ export interface SignalingOptions {
   /** How long a dropped participant has to reconnect before the call ends. */
   disconnectGraceMs?: number;
   limits?: SignalingRateLimits;
+  /** Called after a call row is ended (used to close the linked match record). */
+  onCallEnded?: (call: CallRow) => void | Promise<void>;
 }
 
 export interface SignalingLogger {
@@ -49,6 +51,10 @@ export interface Signaling {
   bindSocket(socket: Socket): void;
   /** Re-checks every connected socket's session; ends calls of expired sessions. */
   sweepExpiredSessions(): Promise<void>;
+  /** Starts ring timers and sends `call.incoming`/`call.ringing` for a created call. */
+  notifyRingingCall(call: CallRow): Promise<void>;
+  /** Ends a call on behalf of the matchmaking engine (for example a skip). */
+  endCallFromMatch(callId: string, reason: CallEndReason): Promise<CallRow | null>;
   close(): void;
 }
 
@@ -89,6 +95,14 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
 
   function emitToUser(userId: string, event: string, payload: unknown): void {
     io.to(userChannel(userId)).emit(event, payload);
+  }
+
+  async function notifyEnded(call: CallRow): Promise<void> {
+    try {
+      await deps.options?.onCallEnded?.(call);
+    } catch (error) {
+      log.warn({ err: error, callId: call.id }, 'Call end hook failed');
+    }
   }
 
   function clearRingTimer(callId: string): void {
@@ -148,6 +162,7 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
     clearGraceTimersForCall(ended.id);
     emitToUser(ended.callerId, CALL_SERVER_EVENTS.ended, { callId: ended.id, reason });
     emitToUser(ended.calleeId, CALL_SERVER_EVENTS.ended, { callId: ended.id, reason });
+    await notifyEnded(ended);
     return ended;
   }
 
@@ -186,6 +201,7 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
       clearGraceTimersForCall(call.id);
       const otherId = call.callerId === userId ? call.calleeId : call.callerId;
       emitToUser(otherId, CALL_SERVER_EVENTS.ended, { callId: call.id, reason });
+      await notifyEnded(call);
     }
   }
 
@@ -368,10 +384,11 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
         if ('error' in authorized) return authorized.error;
         const { call } = authorized;
         if (call.status === 'ended') return ok(call.id);
-        await callService.endCall(call.id, 'rejected');
+        const ended = await callService.endCall(call.id, 'rejected');
         clearRingTimer(call.id);
         clearGraceTimersForCall(call.id);
         emitToUser(call.callerId, CALL_SERVER_EVENTS.rejected, { callId: call.id });
+        if (ended) await notifyEnded(ended);
         return ok(call.id);
       },
     );
@@ -386,10 +403,11 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
         if ('error' in authorized) return authorized.error;
         const { call } = authorized;
         if (call.status === 'ended') return ok(call.id);
-        await callService.endCall(call.id, 'cancelled');
+        const ended = await callService.endCall(call.id, 'cancelled');
         clearRingTimer(call.id);
         clearGraceTimersForCall(call.id);
         emitToUser(call.calleeId, CALL_SERVER_EVENTS.cancelled, { callId: call.id });
+        if (ended) await notifyEnded(ended);
         return ok(call.id);
       },
     );
@@ -487,6 +505,7 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
           clearGraceTimersForCall(ended.id);
           const otherId = ended.callerId === userId ? ended.calleeId : ended.callerId;
           emitToUser(otherId, CALL_SERVER_EVENTS.ended, { callId: ended.id, reason: 'hangup' });
+          await notifyEnded(ended);
         }
         return ok(call.id);
       },
@@ -521,6 +540,7 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
               callId: ended.id,
               reason: 'peer_left',
             });
+            await notifyEnded(ended);
           })().catch((error: unknown) =>
             log.warn({ err: error, callId: call.id }, 'Disconnect grace handling failed'),
           );
@@ -553,7 +573,39 @@ export function attachCallSignaling(io: SocketIOServer, deps: SignalingDeps): Si
     }
   }
 
+  async function notifyRingingCall(call: CallRow): Promise<void> {
+    scheduleRingTimeout(call.id);
+    const [callerPeer, calleePeer] = await Promise.all([
+      callService.peerFor(call.callerId),
+      callService.peerFor(call.calleeId),
+    ]);
+    const expiresAt = new Date(call.createdAt.getTime() + ringTimeoutMs).toISOString();
+    if (callerPeer) {
+      emitToUser(call.calleeId, CALL_SERVER_EVENTS.incoming, {
+        callId: call.id,
+        from: callerPeer,
+        expiresAt,
+      });
+    }
+    if (calleePeer) {
+      emitToUser(call.callerId, CALL_SERVER_EVENTS.ringing, {
+        callId: call.id,
+        peer: calleePeer,
+        expiresAt,
+      });
+    }
+  }
+
+  async function endCallFromMatch(callId: string, reason: CallEndReason): Promise<CallRow | null> {
+    const call = await callService.getCall(callId);
+    if (!call) return null;
+    if (call.status === 'ended') return call;
+    return endAndNotify(call, reason);
+  }
+
   return {
+    notifyRingingCall,
+    endCallFromMatch,
     bindSocket(socket: Socket) {
       const userId = socket.data.userId as string;
       void socket.join(userChannel(userId));

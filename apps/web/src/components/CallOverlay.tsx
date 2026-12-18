@@ -1,6 +1,16 @@
-import { Mic, MicOff, PhoneIncoming, PhoneOff, Video, VideoOff, X } from 'lucide-react';
+import {
+  Mic,
+  MicOff,
+  PhoneIncoming,
+  PhoneOff,
+  SkipForward,
+  Video,
+  VideoOff,
+  X,
+} from 'lucide-react';
 import { Button, Panel, VideoTile, type VideoTileState } from '@kismet/ui';
 import { useCall } from '../lib/call';
+import { useMatch } from '../lib/match-context';
 import type { CallPhase } from '../lib/call-engine';
 
 const END_MESSAGES: Record<string, string> = {
@@ -12,6 +22,8 @@ const END_MESSAGES: Record<string, string> = {
   session_ended: 'The call ended because a session signed out.',
   session_expired: 'The call ended because a session expired.',
   replaced: 'The call ended.',
+  skipped: 'The other person skipped to a new match.',
+  expired: 'The match expired and the call ended.',
 };
 
 const TILE_STATE: Record<CallPhase, VideoTileState> = {
@@ -46,8 +58,10 @@ export function CallOverlay() {
     toggleCamera,
     switchDevice,
   } = useCall();
+  const match = useMatch();
 
   if (state.phase === 'idle') return null;
+  const isMatchCall = Boolean(match.state.matched && match.state.matched.callId === state.callId);
 
   const peerName = state.peer?.displayName ?? 'Kismet member';
   const peerUsername = state.peer?.username;
@@ -127,13 +141,25 @@ export function CallOverlay() {
               <h2 className="mt-1 text-2xl text-cream-50">{peerName}</h2>
               <p className="mt-1 text-sm text-cream-400">Waiting for {peerName} to answer…</p>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => void cancel()}
-              leftIcon={<PhoneOff className="size-4" aria-hidden="true" />}
-            >
-              Cancel call
-            </Button>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Button
+                variant="secondary"
+                onClick={() => void cancel()}
+                leftIcon={<PhoneOff className="size-4" aria-hidden="true" />}
+              >
+                {isMatchCall ? 'Cancel match' : 'Cancel call'}
+              </Button>
+              {isMatchCall ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => void match.skip()}
+                  data-testid="call-skip"
+                  leftIcon={<SkipForward className="size-4" aria-hidden="true" />}
+                >
+                  Skip
+                </Button>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -178,6 +204,14 @@ export function CallOverlay() {
                 {state.notice ? (
                   <p className="rounded-md border border-warning-500/30 bg-warning-500/10 px-3 py-2 text-sm text-warning-200">
                     {state.notice}
+                  </p>
+                ) : null}
+                {match.state.notice && isMatchCall ? (
+                  <p
+                    className="rounded-md border border-warning-500/30 bg-warning-500/10 px-3 py-2 text-sm text-warning-200"
+                    role="status"
+                  >
+                    {match.state.notice}
                   </p>
                 ) : null}
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -257,6 +291,17 @@ export function CallOverlay() {
                   >
                     Hang up
                   </Button>
+                  {isMatchCall ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void match.skip()}
+                      data-testid="call-skip"
+                      leftIcon={<SkipForward className="size-4" aria-hidden="true" />}
+                    >
+                      Skip
+                    </Button>
+                  ) : null}
                 </div>
                 <p className="text-xs text-cream-500">
                   Calls are not recorded. Audio and video go directly between the two people, or

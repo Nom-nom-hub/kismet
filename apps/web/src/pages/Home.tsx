@@ -21,11 +21,6 @@ function firstName(displayName: string): string {
 
 const UPCOMING = [
   {
-    icon: <Video className="size-4" aria-hidden="true" />,
-    title: 'Spontaneous video matching',
-    body: 'One-to-one video with text chat, matched by random, interest or language. Arrives in the next phase.',
-  },
-  {
     icon: <Users className="size-4" aria-hidden="true" />,
     title: 'Friends and messages',
     body: 'Keep the people you click with, send messages and stay in touch. Arrives in a later phase.',
@@ -89,6 +84,31 @@ export function Home() {
             </Link>
           </div>
         </div>
+
+        <Panel className="mt-6 overflow-hidden p-5 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-ember-400/40 bg-ember-500/15 text-ember-300">
+                <Video className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-medium tracking-[0.12em] text-ember-400 uppercase">
+                  Meet someone new
+                </p>
+                <h2 className="mt-1 text-2xl text-cream-50">Spontaneous video matching</h2>
+                <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-cream-400">
+                  Start matching for a live 1:1 video call with another member. Choose filters by
+                  interests, language, topic or region, or leave them open to meet anyone.
+                </p>
+              </div>
+            </div>
+            <Link to="/match" className="shrink-0" data-testid="home-start-matching">
+              <Button leftIcon={<Sparkles className="size-4" aria-hidden="true" />}>
+                Start matching
+              </Button>
+            </Link>
+          </div>
+        </Panel>
 
         {!user.emailVerified ? (
           <div className="mt-6 flex flex-col gap-3 rounded-lg border border-warning-500/30 bg-warning-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -267,7 +287,7 @@ export function Home() {
               </h2>
             </div>
           </div>
-          <ul className="mt-5 grid gap-4 sm:grid-cols-3">
+          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             {UPCOMING.map((item) => (
               <li key={item.title} className="rounded-lg border border-white/10 bg-ink-900/60 p-5">
                 <span className="inline-flex size-8 items-center justify-center rounded-full border border-white/10 bg-ink-800 text-ember-400">
@@ -281,7 +301,7 @@ export function Home() {
             ))}
           </ul>
           <p className="mt-4 text-xs text-cream-500">
-            Nothing here is a live feature yet. When matching and rooms open, they will appear on
+            Nothing here is a live feature yet. When messages and rooms open, they will appear on
             this page.
           </p>
         </section>

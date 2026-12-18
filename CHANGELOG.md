@@ -4,6 +4,60 @@ All notable changes to Kismet are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project uses Semantic Versioning once
 it reaches 1.0.
 
+## [0.4.0] — 2026-12-18 — Phase 4: Matchmaking
+
+### Added
+
+- Matchmaking package rules: optional filters (shared interests, language, topic, country or
+  timezone with no exact location, widen-if-waiting), mutual filter compatibility,
+  compatibility scoring weights (interests 0.35, language 0.25, topic 0.20,
+  region/timezone 0.20), FIFO-within-compatibility selection, recently-met avoidance with
+  escalating preference, queue estimates and call-end to outcome mapping.
+- PostgreSQL-backed queue engine (`apps/api/src/services/matchmaking-service.ts`,
+  `apps/api/src/matchmaking.ts`): one transaction per pairing under
+  `pg_advisory_xact_lock`, with an optional Redis distributed lock when `REDIS_URL` is set
+  (PostgreSQL remains the source of truth and fallback). Queue rows in
+  `matchmaking_queue`; daily skip counters in `matchmaking_skips`.
+- Lifecycle: join, leave, status (position + wait estimate), widen, skip/requeue, queue
+  timeout, stale match TTL expiry, disconnect grace for queued members, reconnect restore,
+  eligibility checks (banned/suspended/restricted), blocks enforced both ways, no self-match,
+  no double queue or double active match, second join rejected cleanly.
+- Socket.IO events on the Phase 3 authenticated gateway: client `matchmaking:join`,
+  `matchmaking:leave`, `matchmaking:status`, `matchmaking:widen`, `matchmaking:skip`; server
+  `matchmaking:queued`, `matchmaking:status`, `matchmaking:matched`, `matchmaking:no_match`,
+  `matchmaking:timeout`, `matchmaking:left`, `matchmaking:ended`. Match events carry only the
+  match/call ids, role, mode, peer card, shared interest names and common language.
+- Automatic call invitation on match: matching inserts a Phase 3 `calls` row and emits
+  `call.ringing` (caller) / `call.incoming` (callee); `call.ended` gains `skipped` and
+  `expired`; an `onCallEnded` hook closes the linked match with outcome
+  `completed`/`skipped`/`expired`/`peer_left`.
+- Migration `0003_matchmaking`: `same_timezone` region value, `matchmaking_queue`,
+  `matchmaking_skips`, `matches.call_id`, `matches.filters`, `matches.expires_at`, pair-history
+  and active-match unique indexes, outcome check constraint. No media stored.
+- Audit entries for join, leave, match, skip, timeout, expiry, no-match notice and end (ids and
+  non-private metadata only).
+- Frontend: `/match` page in Nocturne with filters, queue position/wait estimate, cancel,
+  widen, matched state handing into the call overlay, skip in the call overlay, and states for
+  no-match, timeout, error, reconnect and restricted accounts. Home has a "Start matching"
+  entry point and the Match nav link. No design-token or brand changes.
+- Config: `MATCHMAKING_QUEUE_TIMEOUT_SECONDS`, `MATCHMAKING_NO_MATCH_NOTICE_SECONDS`,
+  `MATCHMAKING_WIDEN_AFTER_SECONDS`, `MATCHMAKING_DISCONNECT_GRACE_SECONDS`,
+  `MATCHMAKING_MATCH_TTL_SECONDS`, `MATCHMAKING_SKIP_DAILY_LIMIT`,
+  `MATCHMAKING_AVOID_WINDOW_MINUTES`, `MATCHMAKING_AVOID_ESCALATION_HOURS`,
+  `MATCHMAKING_AVG_MATCH_SECONDS`.
+- Tests: 24 unit tests in `@kismet/matchmaking`, 5 web reducer tests, 14 API integration and
+  concurrency tests against real embedded PostgreSQL, and `e2e/match-flow.spec.ts`.
+- Docs: [docs/MATCHMAKING.md](docs/MATCHMAKING.md),
+  [ADR-0013](docs/adr/0013-matchmaking-queue-and-redis-fallback.md), updates to API.md,
+  WEBSOCKET_EVENTS.md, DATABASE.md, TESTING.md and PROJECT_STATUS.md.
+
+### Not verified here
+
+- The Redis lock path against a real Redis server (no Redis in the build sandbox; verify on a
+  machine with Redis before multi-replica pairing).
+- Multi-replica sweeper/timers and real TURN/relay calls.
+- Playwright runs only in CI; results are recorded in PROJECT_STATUS.md.
+
 ## [0.3.0] — 2026-12-18 — Phase 3: Realtime calls (1:1 signaling and WebRTC)
 
 ### Added
@@ -16,8 +70,7 @@ it reaches 1.0.
   `call.rejected`, `call.cancelled`, `call.offer`, `call.answer`, `call.ice`,
   `call.peer_rejoined`, `call.active`, `call.ended` (server → client). Acks are
   `{ ok: true, callId? }` or `{ ok: false, error }`.
-- Shared Zod schemas for every signaling payload (SDP ≤ 20,000 chars; ICE candidate string ≤
-  4,096 chars).
+- Shared Zod schemas for every signaling payload (SDP ≤ 20,000 chars; ICE candidate string ≤ 4,096 chars).
 - Authorization on every event against the `calls` row: participants only, caller-only
   offer/cancel, callee-only accept/reject/answer; state checks; unknown call → `NOT_FOUND`,
   non-participant or wrong role → `FORBIDDEN`, wrong state or busy member → `CONFLICT`.

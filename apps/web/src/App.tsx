@@ -6,9 +6,11 @@ import { CallOverlay } from './components/CallOverlay';
 import { RequireAuth, RequireOnboarded } from './components/RequireAuth';
 import { readCookie } from './lib/api';
 import { CallProvider } from './lib/call';
+import { MatchProvider } from './lib/match';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Home } from './pages/Home';
 import { Landing } from './pages/Landing';
+import { Match } from './pages/Match';
 import { NotFound } from './pages/NotFound';
 import { Onboarding } from './pages/Onboarding';
 import { PublicProfile } from './pages/PublicProfile';
@@ -61,82 +63,96 @@ export function App() {
   return (
     <AuthProvider>
       <CallProvider>
-        <Routes>
-          <Route path="/" element={<HomeRoute />} />
-          <Route
-            path="/login"
-            element={
-              <GuestOnly>
-                <Login />
-              </GuestOnly>
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <GuestOnly>
-                <Register />
-              </GuestOnly>
-            }
-          />
-          <Route
-            path="/verify-email"
-            element={
-              <GuestOnly>
-                <VerifyEmail />
-              </GuestOnly>
-            }
-          />
-          <Route
-            path="/forgot-password"
-            element={
-              <GuestOnly>
-                <ForgotPassword />
-              </GuestOnly>
-            }
-          />
-          <Route
-            path="/reset-password"
-            element={
-              <GuestOnly>
-                <ResetPassword />
-              </GuestOnly>
-            }
-          />
-          <Route
-            path="/onboarding"
-            element={
-              <RequireAuth>
-                <AppShell>
-                  <Onboarding />
-                </AppShell>
-              </RequireAuth>
-            }
-          />
-          <Route path="/u/:username" element={<PublicProfile />} />
-          <Route
-            path="/settings"
-            element={
-              <RequireAuth>
-                <RequireOnboarded>
+        <MatchProvider>
+          <Routes>
+            <Route path="/" element={<HomeRoute />} />
+            <Route
+              path="/login"
+              element={
+                <GuestOnly>
+                  <Login />
+                </GuestOnly>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <GuestOnly>
+                  <Register />
+                </GuestOnly>
+              }
+            />
+            <Route
+              path="/verify-email"
+              element={
+                <GuestOnly>
+                  <VerifyEmail />
+                </GuestOnly>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <GuestOnly>
+                  <ForgotPassword />
+                </GuestOnly>
+              }
+            />
+            <Route
+              path="/reset-password"
+              element={
+                <GuestOnly>
+                  <ResetPassword />
+                </GuestOnly>
+              }
+            />
+            <Route
+              path="/onboarding"
+              element={
+                <RequireAuth>
                   <AppShell>
-                    <SettingsLayout />
+                    <Onboarding />
                   </AppShell>
-                </RequireOnboarded>
-              </RequireAuth>
-            }
-          >
-            <Route index element={<Navigate to="account" replace />} />
-            <Route path="account" element={<AccountSettings />} />
-            <Route path="profile" element={<ProfileSettings />} />
-            <Route path="privacy" element={<PrivacySettings />} />
-            <Route path="sessions" element={<SessionsSettings />} />
-            <Route path="data" element={<DataSettings />} />
-          </Route>
-          <Route path="/styleguide" element={<StyleGuide />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-        <CallOverlay />
+                </RequireAuth>
+              }
+            />
+            <Route path="/u/:username" element={<PublicProfile />} />
+            <Route
+              path="/settings"
+              element={
+                <RequireAuth>
+                  <RequireOnboarded>
+                    <AppShell>
+                      <SettingsLayout />
+                    </AppShell>
+                  </RequireOnboarded>
+                </RequireAuth>
+              }
+            >
+              <Route index element={<Navigate to="account" replace />} />
+              <Route path="account" element={<AccountSettings />} />
+              <Route path="profile" element={<ProfileSettings />} />
+              <Route path="privacy" element={<PrivacySettings />} />
+              <Route path="sessions" element={<SessionsSettings />} />
+              <Route path="data" element={<DataSettings />} />
+            </Route>
+            <Route
+              path="/match"
+              element={
+                <RequireAuth>
+                  <RequireOnboarded>
+                    <AppShell>
+                      <Match />
+                    </AppShell>
+                  </RequireOnboarded>
+                </RequireAuth>
+              }
+            />
+            <Route path="/styleguide" element={<StyleGuide />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+          <CallOverlay />
+        </MatchProvider>
       </CallProvider>
     </AuthProvider>
   );

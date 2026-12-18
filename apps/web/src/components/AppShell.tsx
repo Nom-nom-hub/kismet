@@ -15,6 +15,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const links = [
     { label: 'Home', href: '/', active: path === '/' },
+    { label: 'Match', href: '/match', active: path === '/match' },
     {
       label: 'My profile',
       href: me ? `/u/${me.user.username}` : '/',

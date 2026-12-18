@@ -225,12 +225,27 @@ valid session). No CSRF header is needed for GET. Response headers include
   down with `ICE_TRANSPORT_POLICY=all`. See [WEBRTC.md](WEBRTC.md) and
   [ADR-0012](docs/adr/0012-call-signaling-and-webrtc.md).
 
+## Matchmaking (Phase 4)
+
+Matchmaking is realtime-only: there are **no REST routes** for queueing, leaving, skipping or
+status. Clients use the authenticated Socket.IO connection from Phase 3 with the
+`matchmaking:*` events documented in [WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md). This keeps
+one source of truth for queue state and lets the engine run without the web frontend. The
+frontend calls `GET /api/v1/me` (profile interests and languages for filters) and
+`GET /api/v1/rtc/ice-servers` (call configuration), then uses WebSocket events only.
+
+Error codes returned in matchmaking acks use the shared envelope codes:
+`VALIDATION_ERROR` (bad filters), `FORBIDDEN` (banned, suspended or matchmaking-restricted),
+`CONFLICT` (already queued, already matched, busy), `NOT_FOUND` (no longer waiting/active
+match), `RATE_LIMITED` (event rate or daily skip limit), `UNAUTHENTICATED` (session ended),
+`INTERNAL_ERROR`.
+
 ## Planned route map (by phase)
 
 | Phase         | Routes                                                                                                                                                                                                                            |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2 Passkeys    | `POST /api/v1/auth/passkeys/register/options`, `/register/verify`, `/login/options`, `/login/verify` (WebAuthn; schema table `webauthn_credentials` exists — **not implemented, Planned**)                                        |
-| 4 Matchmaking | `POST /api/v1/matchmaking/queue` (join), `DELETE /api/v1/matchmaking/queue` (leave), `POST /api/v1/matchmaking/:matchId/skip` (or Socket.IO events only)                                                                          |
+| 4 Matchmaking | **Implemented via Socket.IO events only** (`matchmaking:*`; no REST routes) — see [WEBSOCKET_EVENTS.md](WEBSOCKET_EVENTS.md) and [docs/MATCHMAKING.md](docs/MATCHMAKING.md)                                                       |
 | 5 Social      | `GET/POST /api/v1/friends/*`, `GET/POST /api/v1/conversations/*/messages`, `GET /api/v1/discovery/*`, `GET /api/v1/notifications`, `POST /api/v1/notifications/read`                                                              |
 | 6 Rooms       | `GET/POST /api/v1/rooms`, `GET/PATCH /api/v1/rooms/:id`, `POST /api/v1/rooms/:id/join`, `/invite`, `/members`, `/bans`, `POST /api/v1/rooms/:id/token` (SFU token), `GET/POST /api/v1/communities/*`, `GET/POST /api/v1/events/*` |
 | 7 Safety      | `POST /api/v1/reports`, `POST /api/v1/blocks`, `DELETE /api/v1/blocks/:userId`, `POST /api/v1/appeals`                                                                                                                            |
