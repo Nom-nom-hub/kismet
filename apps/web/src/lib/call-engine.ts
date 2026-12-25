@@ -272,6 +272,22 @@ export class CallEngine {
     return this.localStream;
   }
 
+  /**
+   * Turns on camera and microphone before matchmaking so the browser permission prompt is
+   * triggered directly by the Start tap. The stream is reused when the call rings.
+   */
+  async prepareMedia(): Promise<boolean> {
+    if (this.localStream) return true;
+    if (!['idle', 'ended', 'failed', 'media-denied'].includes(this.state.phase)) return false;
+    if (this.state.phase !== 'idle') this.dispatch({ type: 'reset' });
+    return this.acquireMedia();
+  }
+
+  /** Releases preview media while no call is active (for example after leaving the queue). */
+  stopPreview(): void {
+    if (this.state.phase === 'idle') this.resetMedia();
+  }
+
   private dispatch(action: CallAction): void {
     this.state = callReducer(this.state, action);
     this.opts.onChange(this.state);
@@ -703,8 +719,16 @@ export class CallEngine {
         if (!callId || !payload.peer) return;
         const busy = !['idle', 'ended', 'failed', 'media-denied'].includes(this.state.phase);
         if (busy) return;
-        this.resetMedia();
-        if (!(await this.acquireMedia())) return;
+        if (this.localStream) {
+          // Reuse the preview stream started by the Start button instead of asking again.
+          this.clearReconnectTimer();
+          this.closePeer();
+          this.pendingCandidates = [];
+          this.restartAttempts = 0;
+        } else {
+          this.resetMedia();
+          if (!(await this.acquireMedia())) return;
+        }
         try {
           await this.ensureIceConfig();
         } catch {
