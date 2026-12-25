@@ -38,7 +38,7 @@ async function logIn(page: Page, email: string): Promise<void> {
     await page.waitForLoadState('networkidle');
     if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
   await page.waitForSelector('html[data-signaling="connected"]', { state: 'attached' });
 }
 
@@ -81,20 +81,18 @@ test('two browser contexts press Start matching and land in a live call', async 
     await logIn(mira, 'mira@kismet.local');
     await logIn(noah, 'noah@kismet.local');
 
-    await openMatchPage(mira);
     await openMatchPage(noah);
 
-    // Home has a clear entry point to the match page.
+    // Home has one clear action: Start primes media and joins the queue straight away.
     await mira.goto('/');
     await expect(mira.getByTestId('home-start-matching')).toBeVisible();
     await mira.getByTestId('home-start-matching').click();
+    await expect(mira.getByTestId('match-phase')).toHaveAttribute('data-phase', 'queued', {
+      timeout: 15_000,
+    });
     await expect(mira).toHaveURL(/\/match$/);
-    await expect(mira.getByTestId('match-start')).toBeEnabled({ timeout: 15_000 });
-
-    // First member joins the queue and sees live queue state.
-    await mira.getByTestId('match-start').click();
-    await expect(mira.getByTestId('match-phase')).toHaveAttribute('data-phase', 'queued');
-    await expect(mira.getByTestId('match-position')).toBeVisible();
+    await expect(mira.getByTestId('match-looking')).toBeVisible();
+    await expect(mira.getByTestId('match-position')).toHaveCount(0);
 
     // Second member presses Start matching; both get matched.
     const miraRinging = expect(phaseLocator(mira)).toHaveAttribute('data-phase', 'ringing', {
@@ -118,8 +116,8 @@ test('two browser contexts press Start matching and land in a live call', async 
     await expectVideoHasFrames(mira);
     await expectVideoHasFrames(noah);
 
-    // Hang up ends the call for both sides.
-    await mira.getByRole('button', { name: 'Hang up' }).click();
+    // End ends the call for both sides.
+    await mira.getByRole('button', { name: 'End call' }).click();
     await expect(phaseLocator(noah)).toHaveAttribute('data-phase', 'ended');
     await expect(noah.getByText('The other person left the call.')).toBeVisible();
     await noah.getByRole('button', { name: 'Close' }).click();
