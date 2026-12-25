@@ -68,11 +68,14 @@ test('register, verify email, log in, complete onboarding, edit profile and log 
   await page.goto(`/u/${username}`);
   await expect(page.getByText('Updated bio from the Playwright flow.')).toBeVisible();
 
-  // --- Log out (the member shell with Log out is on Home and Settings) -----
+  // --- Log out (secondary pages and Log out live behind Menu) -------------
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /View my profile/i })).toBeVisible();
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
+  await page.getByRole('button', { name: /^Menu/ }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByText(`@${username}`)).toBeVisible();
+  await menu.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto('/settings/account');
   await expect(page).toHaveURL(/\/login\?next=/);
@@ -83,9 +86,10 @@ test('register, verify email, log in, complete onboarding, edit profile and log 
   await page.locator('#login-password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('link', { name: /View my profile/i })).toBeVisible();
-  await expect(page.getByText(`@${username}`).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
+  await page.getByRole('button', { name: /^Menu/ }).click();
+  await expect(menu.getByText(`@${username}`)).toBeVisible();
+  await menu.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
 });
 

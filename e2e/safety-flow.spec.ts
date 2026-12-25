@@ -30,7 +30,7 @@ async function logIn(page: Page, email: string): Promise<void> {
     await page.waitForLoadState('networkidle');
     if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
 }
 
 async function openContext(browser: Browser): Promise<BrowserContext> {
