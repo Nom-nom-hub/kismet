@@ -81,17 +81,11 @@ function MatchSession({ children, userId }: { children: ReactNode; userId: strin
 
     socket.on('connect', () => {
       dispatch({ type: 'socket/connected' });
-      // Re-sync after a reconnect: this restores a matched or queued state honestly.
-      const current = stateRef.current;
-      if (current.phase === 'queued' || current.phase === 'matched') {
-        socket.emit(
-          MATCHMAKING_CLIENT_EVENTS.status,
-          {},
-          (response: MatchmakingAck | undefined) => {
-            if (response && !response.ok) return;
-          },
-        );
-      }
+      // Re-sync on every connect so a refreshed page restores a queued or matched state,
+      // including the match details the call overlay needs for its Next button.
+      socket.emit(MATCHMAKING_CLIENT_EVENTS.status, {}, (response: MatchmakingAck | undefined) => {
+        if (response && !response.ok) return;
+      });
     });
     socket.on('disconnect', () => {
       dispatch({ type: 'socket/disconnected' });

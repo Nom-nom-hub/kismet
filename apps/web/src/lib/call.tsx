@@ -36,6 +36,8 @@ export interface CallContextValue {
   cancel(): Promise<void>;
   hangup(): Promise<void>;
   dismiss(): void;
+  prepareMedia(): Promise<boolean>;
+  stopPreview(): void;
   toggleMic(): void;
   toggleCamera(): void;
   switchDevice(kind: 'audio' | 'video', deviceId: string): Promise<void>;
@@ -182,6 +184,8 @@ function CallSession({ children, userId }: { children: ReactNode; userId: string
         await engineRef.current?.hangup();
       },
       dismiss: () => engineRef.current?.dismiss(),
+      prepareMedia: async () => (await engineRef.current?.prepareMedia()) ?? false,
+      stopPreview: () => engineRef.current?.stopPreview(),
       toggleMic: () => engineRef.current?.toggleMic(),
       toggleCamera: () => engineRef.current?.toggleCamera(),
       switchDevice: async (kind, deviceId) => {
