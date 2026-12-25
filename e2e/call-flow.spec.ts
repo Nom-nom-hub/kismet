@@ -25,13 +25,19 @@ async function logIn(page: Page, email: string): Promise<void> {
   await page.locator('#login-password').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.waitForURL(/\/(onboarding)?$/);
-  // Seeded demo members have a profile but finish onboarding on first sign-in.
-  if (new URL(page.url()).pathname === '/onboarding') {
-    await page.getByRole('button', { name: 'Finish setup' }).click();
-    await page.waitForURL(/\/u\//);
+  // Seeded demo members have a profile but finish onboarding on first sign-in. The
+  // post-login redirect can land on `/` first, so retry until Home is stable.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.waitForLoadState('networkidle');
+    if (new URL(page.url()).pathname === '/onboarding') {
+      await page.getByRole('button', { name: 'Finish setup' }).click();
+      await page.waitForURL(/\/u\//);
+    }
     await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
   // Wait until the signaling socket reports its authenticated connection.
   await page.waitForSelector('html[data-signaling="connected"]', { state: 'attached' });
 }
@@ -104,20 +110,25 @@ test('two browser contexts connect a real 1:1 call, toggle media and hang up', a
     await mira.getByRole('button', { name: 'Turn camera on' }).click();
     await expect(mira.getByRole('button', { name: 'Turn camera off' })).toBeVisible();
 
-    // Switching a camera keeps the call connected.
-    const cameraSelect = noah.getByLabel('Camera device');
+    // Device pickers live in Call options; switching a camera keeps the call connected.
+    await noah.getByRole('button', { name: 'Call options' }).click();
+    const options = noah.getByRole('dialog', { name: 'Call options' });
+    await expect(options).toBeVisible();
+    const cameraSelect = options.getByLabel('Camera device');
     const optionValues = await cameraSelect
       .locator('option')
       .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
     const firstCamera = optionValues.find((value) => value.length > 0);
     if (firstCamera) {
       await cameraSelect.selectOption(firstCamera);
-      await expect(noah.getByRole('button', { name: 'Hang up' })).toBeVisible();
       await expect(phaseLocator(noah)).toHaveAttribute('data-phase', 'connected');
     }
+    await options.getByRole('button', { name: 'Close dialog' }).click();
+    await expect(options).toHaveCount(0);
+    await expect(noah.getByRole('button', { name: 'End call' })).toBeVisible();
 
-    // Hang up ends the call on both sides.
-    await mira.getByRole('button', { name: 'Hang up' }).click();
+    // End ends the call on both sides.
+    await mira.getByRole('button', { name: 'End call' }).click();
     await expect(phaseLocator(noah)).toHaveAttribute('data-phase', 'ended');
     await expect(noah.getByText('The other person left the call.')).toBeVisible();
     await noah.getByRole('button', { name: 'Close' }).click();
@@ -175,7 +186,7 @@ test('a page refresh mid-call restores the call for both people', async ({ brows
     await expectVideoHasFrames(mira);
     await expectVideoHasFrames(noah);
 
-    await noah.getByRole('button', { name: 'Hang up' }).click();
+    await noah.getByRole('button', { name: 'End call' }).click();
     await expect(phaseLocator(mira)).toHaveAttribute('data-phase', 'ended');
   } finally {
     await miraContext.close();

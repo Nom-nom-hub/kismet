@@ -53,7 +53,7 @@ async function logIn(page: Page, email: string): Promise<void> {
     await page.waitForLoadState('networkidle');
     if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await page.getByRole('button', { name: 'Log out' }).waitFor();
+  await page.getByTestId('home-start-matching').waitFor();
 }
 
 async function shot(

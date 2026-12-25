@@ -24,7 +24,7 @@ async function logIn(page: Page, email: string): Promise<void> {
     await page.waitForLoadState('networkidle');
     if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
 }
 
 async function openContext(browser: Browser): Promise<BrowserContext> {
@@ -97,10 +97,10 @@ test('circles, interests, prompts, activities, reputation and advanced matching'
   await mira.getByTestId('conversation-save').click();
   await expect(mira.getByText('Conversation preferences saved')).toBeVisible();
 
-  // Home shows the daily discovery prompt.
+  // Home keeps one clear action; the daily prompt now lives under Prompts.
   await mira.goto('/');
-  await expect(mira.getByTestId('home-daily-prompt')).toBeVisible();
-  await expect(mira.getByTestId('home-daily-prompt')).toContainText('Daily discovery prompt');
+  await expect(mira.getByTestId('home-start-matching')).toBeVisible();
+  await expect(mira.getByTestId('home-daily-prompt')).toHaveCount(0);
 
   // Community activities: favorite one and save a language exchange preference.
   await mira.goto('/activities');
@@ -121,13 +121,20 @@ test('circles, interests, prompts, activities, reputation and advanced matching'
   await mira.getByTestId('rate-match-noah').click();
   await expect(mira.getByTestId('rate-conversations')).toContainText('Marked as helpful');
 
-  // Advanced matching opt-in persists across a reload.
+  // Advanced matching opt-in lives in the Filters dialog and persists across a reload.
   await mira.goto('/match');
-  const toggle = mira.getByTestId('advanced-matching-toggle');
+  await mira.getByTestId('match-filters-open').click();
+  const filters = mira.getByRole('dialog', { name: 'Filters' });
+  await expect(filters).toBeVisible();
+  const toggle = filters.getByTestId('advanced-matching-toggle');
   await expect(toggle).toBeEnabled();
   if (!(await toggle.isChecked())) await toggle.click();
   await expect(toggle).toBeChecked();
-  await expect(mira.getByTestId('match-page')).toContainText('FIFO window');
+  await expect(filters).toContainText('FIFO window');
+  await filters.getByRole('button', { name: 'Done' }).click();
+  await expect(filters).toHaveCount(0);
   await mira.reload();
-  await expect(mira.getByTestId('advanced-matching-toggle')).toBeChecked();
+  await mira.getByTestId('match-filters-open').click();
+  const reloadedFilters = mira.getByRole('dialog', { name: 'Filters' });
+  await expect(reloadedFilters.getByTestId('advanced-matching-toggle')).toBeChecked();
 });

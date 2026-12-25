@@ -84,7 +84,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/75 p-4 backdrop-blur-sm animate-fade-in sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink-950/75 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm animate-fade-in sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onOpenChange(false);
       }}
@@ -97,7 +97,7 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'w-full rounded-xl border border-white/10 bg-ink-850 p-6 shadow-pop outline-none animate-pop-in',
+          'max-h-[calc(var(--app-height,100dvh)-1.5rem)] w-full overflow-y-auto rounded-xl border border-white/10 bg-ink-850 p-5 shadow-pop outline-none animate-pop-in sm:p-6',
           SIZES[size],
         )}
       >

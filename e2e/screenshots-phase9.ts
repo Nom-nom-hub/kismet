@@ -58,7 +58,7 @@ async function logIn(page: Page, email: string): Promise<void> {
     await page.waitForLoadState('networkidle');
     if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await page.getByRole('button', { name: 'Log out' }).waitFor();
+  await page.getByTestId('home-start-matching').waitFor();
 }
 
 async function shot(page: Page, viewportName: string, name: string): Promise<void> {
@@ -115,8 +115,8 @@ async function captureViewport(
   await logIn(page, 'mira@kismet.local');
 
   await page.goto('/');
-  await page.getByTestId('home-daily-prompt').waitFor();
-  await shot(page, viewport.name, 'home-daily-prompt');
+  await page.getByTestId('home-start-matching').waitFor();
+  await shot(page, viewport.name, 'home');
 
   await page.goto('/circles');
   await page.getByTestId('circle-card-slow-film-circle').waitFor();

@@ -9,7 +9,9 @@ import { CallProvider } from './lib/call';
 import { MatchProvider } from './lib/match';
 import { SocialRealtimeProvider } from './lib/social';
 import { AuthProvider, useAuth } from './lib/auth';
+import { useAppViewport } from './lib/viewport';
 import { Home } from './pages/Home';
+import { RecentlyMet } from './pages/RecentlyMet';
 import { Rooms } from './pages/Rooms';
 import { RoomDetail } from './pages/RoomDetail';
 import { RoomInvite } from './pages/RoomInvite';
@@ -78,6 +80,7 @@ function GuestOnly({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  useAppViewport();
   return (
     <AuthProvider>
       <SocialRealtimeProvider>
@@ -171,6 +174,7 @@ export function App() {
               />
               {[
                 { path: '/discover', element: <Discover /> },
+                { path: '/recently-met', element: <RecentlyMet /> },
                 { path: '/rooms', element: <Rooms /> },
                 { path: '/rooms/join/:token', element: <RoomInvite /> },
                 { path: '/rooms/:id', element: <RoomDetail /> },

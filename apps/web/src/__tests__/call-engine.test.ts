@@ -332,6 +332,32 @@ describe('CallEngine', () => {
     expect(ctx.local()).toBeNull();
   });
 
+  it('prepares camera and mic on Start and reuses that stream when the match rings', async () => {
+    const ctx = setup();
+    const prepared = await ctx.engine.prepareMedia();
+    expect(prepared).toBe(true);
+    expect(ctx.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(ctx.local()).toBeTruthy();
+    const firstStream = ctx.local();
+
+    await ctx.engine.handleServerEvent('call.ringing', {
+      callId: CALL_ID,
+      peer: peer(),
+    });
+    expect(ctx.engine.getState().phase).toBe('ringing');
+    expect(ctx.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(ctx.local()).toBe(firstStream);
+  });
+
+  it('stops preview media when the member cancels the queue', async () => {
+    const ctx = setup();
+    await ctx.engine.prepareMedia();
+    const stream = ctx.local();
+    ctx.engine.stopPreview();
+    expect(stream?.getTracks().every((track) => track.stopped)).toBe(true);
+    expect(ctx.local()).toBeNull();
+  });
+
   it('accepts as the callee, answers the offer and applies queued ICE candidates', async () => {
     const ctx = setup();
     const { engine, transport } = ctx;
@@ -494,10 +520,6 @@ describe('CallEngine', () => {
     const ctx = await startConnectedCall();
     ctx.engine.handleSocketEvent('disconnect');
     expect(ctx.engine.getState().phase).toBe('reconnecting');
-    expect(engineNotice(ctx.engine.getState())).toMatch(/call service was lost/);
+    expect(ctx.engine.getState().notice).toMatch(/call service was lost/);
   });
 });
-
-function engineNotice(state: CallState): string {
-  return state.notice ?? '';
-}

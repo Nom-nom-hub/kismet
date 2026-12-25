@@ -23,7 +23,7 @@ async function logIn(page: Page, email: string): Promise<void> {
     await page.waitForLoadState('networkidle');
     if (new URL(page.url()).pathname !== '/onboarding') break;
   }
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect(page.getByTestId('home-start-matching')).toBeVisible();
 }
 
 async function openContext(browser: Browser): Promise<BrowserContext> {
@@ -65,14 +65,26 @@ test('friends, realtime DMs, unread badges, blocking and discovery search', asyn
   await kai.getByTestId('message-composer').fill('Hello from Kai');
   await kai.getByTestId('message-send').click();
   await expect(mira.getByTestId('conversation-unread-kai')).toContainText('1');
-  const nav = mira.getByRole('navigation', { name: 'Primary' });
-  await expect(nav.getByRole('link', { name: /Messages/ })).toContainText('1');
+  // Unread counts show on the Messages link inside Menu.
+  await mira.getByRole('button', { name: /^Menu/ }).click();
+  await expect(mira.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  await expect(
+    mira.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /Messages/ }),
+  ).toContainText('1');
+  await mira.keyboard.press('Escape');
+  await expect(mira.getByRole('dialog', { name: 'Menu' })).toHaveCount(0);
 
   await mira.getByTestId('conversation-kai').click();
   await expect(mira.getByTestId('message-thread')).toContainText('Hello from Kai');
   await expect(mira.getByTestId('message-composer')).toBeVisible();
   // The unread count clears and the read receipt reaches Kai live.
-  await expect(nav.getByRole('link', { name: /Messages/ })).not.toContainText('1');
+  await mira.getByRole('button', { name: /^Menu/ }).click();
+  await expect(mira.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+  await expect(
+    mira.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /Messages/ }),
+  ).not.toContainText('1');
+  await mira.keyboard.press('Escape');
+  await expect(mira.getByRole('dialog', { name: 'Menu' })).toHaveCount(0);
   await expect(kai.getByTestId('message-read').first()).toBeVisible();
 
   await mira.getByTestId('message-composer').fill('Hi Kai, got it');

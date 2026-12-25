@@ -1,21 +1,45 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, ShieldAlert } from 'lucide-react';
+import {
+  Bell,
+  CalendarClock,
+  Clock,
+  Compass,
+  Home as HomeIcon,
+  Menu as MenuIcon,
+  MessageCircle,
+  MessageSquare,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  UserPlus,
+  UserRound,
+  Users,
+  UsersRound,
+  Video,
+} from 'lucide-react';
 import type { ConversationListResponse, SafetyOverviewResponse } from '@kismet/shared';
-import { Avatar, Badge, Button, NavBar } from '@kismet/ui';
+import { KismetLogo } from '@kismet/ui';
 import { useAuth } from '../lib/auth';
-import { apiRequest, assetUrl } from '../lib/api';
+import { apiRequest } from '../lib/api';
 import { useSocialEvents } from '../lib/social';
-import { SiteFooter } from './SiteFooter';
+import { MemberMenu, type MenuGroup } from './MemberMenu';
 
-/** Shell for signed-in members: top navigation, badges, profile shortcut and logout. */
+/**
+ * Minimal member shell: a small logo header, a two-item bottom bar on phones and a menu
+ * (bottom sheet on phones, side drawer on larger screens) that holds every secondary page.
+ * Nothing competes with the single primary action on the current screen.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const { me, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const path = location.pathname;
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const notificationsQuery = useQuery({
     queryKey: ['notifications-unread'],
@@ -55,105 +79,190 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   });
 
+  // Keep a focused message field clear of the bottom bar when the on-screen keyboard opens.
+  useEffect(() => {
+    const handleFocus = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.matches('input, textarea, select, [contenteditable="true"]')) {
+        window.setTimeout(() => target.scrollIntoView({ block: 'center' }), 300);
+      }
+    };
+    document.addEventListener('focusin', handleFocus);
+    return () => document.removeEventListener('focusin', handleFocus);
+  }, []);
+
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
   const unreadMessages = (conversationsQuery.data?.conversations ?? []).reduce(
     (sum, item) => sum + item.unreadCount,
     0,
   );
   const unreadNotifications = notificationsQuery.data?.count ?? 0;
-
-  const links = [
-    { label: 'Home', href: '/', active: path === '/' },
-    { label: 'Match', href: '/match', active: path === '/match' },
-    { label: 'Discover', href: '/discover', active: path === '/discover' },
-    { label: 'Rooms', href: '/rooms', active: path.startsWith('/rooms') },
-    { label: 'Events', href: '/events', active: path.startsWith('/events') },
-    { label: 'Circles', href: '/circles', active: path.startsWith('/circles') },
-    { label: 'Activities', href: '/activities', active: path === '/activities' },
-    { label: 'Interests', href: '/interests', active: path === '/interests' },
-    { label: 'Prompts', href: '/prompts', active: path === '/prompts' },
-    { label: 'Reputation', href: '/reputation', active: path === '/reputation' },
-    { label: 'Friends', href: '/friends', active: path === '/friends' },
-    {
-      label: 'Messages',
-      href: '/messages',
-      active: path === '/messages',
-      badge: unreadMessages > 0 ? (unreadMessages > 99 ? '99+' : unreadMessages) : undefined,
-    },
-    {
-      label: 'Notifications',
-      href: '/notifications',
-      active: path === '/notifications',
-      badge:
-        unreadNotifications > 0
-          ? unreadNotifications > 99
-            ? '99+'
-            : unreadNotifications
-          : undefined,
-    },
-    {
-      label: 'My profile',
-      href: me ? `/u/${me.user.username}` : '/',
-      active: path.startsWith('/u/'),
-    },
-    {
-      label: 'Safety',
-      href: '/settings/safety',
-      active: path === '/safety' || path === '/settings/safety',
-    },
-    { label: 'Settings', href: '/settings', active: path.startsWith('/settings') },
-    { label: 'Style guide', href: '/styleguide', active: path === '/styleguide' },
-  ];
+  const unreadTotal = unreadMessages + unreadNotifications;
+  const badgeText = (count: number) => (count > 99 ? '99+' : count > 0 ? String(count) : undefined);
 
   const handleLogout = async () => {
     await logout();
+    setMenuOpen(false);
     navigate('/login', { replace: true });
   };
 
+  const groups = useMemo<MenuGroup[]>(
+    () => [
+      {
+        title: 'Meet',
+        links: [
+          { label: 'Home', href: '/', icon: <HomeIcon className="size-4" />, active: path === '/' },
+          {
+            label: 'Discover',
+            href: '/discover',
+            icon: <Compass className="size-4" />,
+            active: path === '/discover',
+          },
+          {
+            label: 'Rooms',
+            href: '/rooms',
+            icon: <Users className="size-4" />,
+            active: path.startsWith('/rooms'),
+          },
+          {
+            label: 'Events',
+            href: '/events',
+            icon: <CalendarClock className="size-4" />,
+            active: path.startsWith('/events'),
+          },
+          {
+            label: 'Circles',
+            href: '/circles',
+            icon: <UsersRound className="size-4" />,
+            active: path.startsWith('/circles'),
+          },
+          {
+            label: 'Interests',
+            href: '/interests',
+            icon: <Tag className="size-4" />,
+            active: path === '/interests',
+          },
+          {
+            label: 'Activities',
+            href: '/activities',
+            icon: <Sparkles className="size-4" />,
+            active: path === '/activities',
+          },
+          {
+            label: 'Prompts',
+            href: '/prompts',
+            icon: <MessageCircle className="size-4" />,
+            active: path === '/prompts',
+          },
+        ],
+      },
+      {
+        title: 'People',
+        links: [
+          {
+            label: 'Friends',
+            href: '/friends',
+            icon: <UserPlus className="size-4" />,
+            active: path === '/friends',
+          },
+          {
+            label: 'Messages',
+            href: '/messages',
+            icon: <MessageSquare className="size-4" />,
+            active: path === '/messages',
+            badge: badgeText(unreadMessages),
+          },
+          {
+            label: 'Notifications',
+            href: '/notifications',
+            icon: <Bell className="size-4" />,
+            active: path === '/notifications',
+            badge: badgeText(unreadNotifications),
+          },
+          {
+            label: 'Recently met',
+            href: '/recently-met',
+            icon: <Clock className="size-4" />,
+            active: path === '/recently-met',
+          },
+          {
+            label: 'My profile',
+            href: me ? `/u/${me.user.username}` : '/',
+            icon: <UserRound className="size-4" />,
+            active: path.startsWith('/u/'),
+          },
+          {
+            label: 'Reputation',
+            href: '/reputation',
+            icon: <ShieldCheck className="size-4" />,
+            active: path === '/reputation',
+          },
+        ],
+      },
+      {
+        title: 'Account',
+        links: [
+          {
+            label: 'Safety',
+            href: '/settings/safety',
+            icon: <ShieldCheck className="size-4" />,
+            active: path === '/safety' || path === '/settings/safety',
+          },
+          {
+            label: 'Settings',
+            href: '/settings',
+            icon: <Settings className="size-4" />,
+            active: path.startsWith('/settings') && path !== '/settings/safety',
+          },
+          {
+            label: 'Style guide',
+            href: '/styleguide',
+            icon: <Video className="size-4" />,
+            active: path === '/styleguide',
+          },
+        ],
+      },
+    ],
+    [path, me, unreadMessages, unreadNotifications],
+  );
+
+  const onOnboarding = path === '/onboarding';
+
   return (
-    <div className="flex min-h-dvh flex-col bg-ink-950">
+    <div className="flex min-h-app flex-col bg-ink-950">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
-      <NavBar
-        links={links}
-        actions={
-          <>
-            {me && !me.user.emailVerified ? (
-              <Badge tone="warning" className="hidden sm:inline-flex">
-                Email not verified
-              </Badge>
-            ) : null}
-            {me ? (
-              <Link
-                to={`/u/${me.user.username}`}
-                className="inline-flex items-center gap-2 rounded-full p-0.5 transition-colors hover:bg-white/5"
-                aria-label="Open my profile"
-              >
-                <Avatar
-                  name={me.profile.displayName}
-                  src={assetUrl(me.profile.avatarUrl)}
-                  size="sm"
-                />
-              </Link>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleLogout()}
-              leftIcon={<LogOut className="size-3.5" aria-hidden="true" />}
+      <header className="sticky top-0 z-30 border-b border-white/5 bg-ink-950/85 pt-[max(0.25rem,env(safe-area-inset-top,0px))] backdrop-blur-xl">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-safe sm:px-6">
+          <Link to="/" className="shrink-0 rounded-md" aria-label="Kismet home">
+            <KismetLogo size={27} />
+          </Link>
+          {!onOnboarding ? (
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className="hidden min-h-11 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 text-sm font-medium text-cream-100 transition-colors hover:border-white/20 hover:bg-white/10 md:inline-flex"
             >
-              Log out
-            </Button>
-          </>
-        }
-      />
+              <MenuIcon className="size-4" aria-hidden="true" />
+              Menu
+              {unreadTotal > 0 ? (
+                <span className="size-2 rounded-full bg-ember-400" aria-hidden="true" />
+              ) : null}
+            </button>
+          ) : null}
+        </div>
+      </header>
+
       {activeRestrictions.length > 0 ? (
         <div
           className="border-b border-warning-500/30 bg-warning-500/10"
           role="status"
           data-testid="restriction-banner"
         >
-          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-2 px-4 py-2.5 text-sm text-warning-200 sm:px-6">
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-2 px-safe py-2.5 text-sm text-warning-200 sm:px-6">
             <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               Your account has {activeRestrictions.length}{' '}
@@ -169,14 +278,62 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       ) : null}
+
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
+        className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-safe pt-5 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] outline-none sm:px-6 sm:pt-7 md:pb-12"
       >
         {children}
       </main>
-      <SiteFooter />
+
+      {!onOnboarding ? (
+        <nav
+          aria-label="Mobile"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ink-950/90 pb-safe backdrop-blur-xl md:hidden"
+          style={{ bottom: 'var(--keyboard-inset, 0px)' }}
+        >
+          <div className="mx-auto grid h-14 max-w-md grid-cols-2 items-center gap-1 px-3">
+            <Link
+              to="/"
+              aria-current={path === '/' ? 'page' : undefined}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors ${
+                path === '/'
+                  ? 'bg-white/8 text-cream-50'
+                  : 'text-cream-400 hover:bg-white/5 hover:text-cream-100'
+              }`}
+            >
+              <HomeIcon className="size-5" aria-hidden="true" />
+              Home
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label={unreadTotal > 0 ? `Menu, ${unreadTotal} unread` : 'Menu'}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full text-sm font-medium text-cream-400 transition-colors hover:bg-white/5 hover:text-cream-100"
+            >
+              <MenuIcon className="size-5" aria-hidden="true" />
+              Menu
+              {unreadTotal > 0 ? (
+                <span
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-ember-500 px-1 text-[10px] font-semibold text-ink-950"
+                  aria-hidden="true"
+                >
+                  {badgeText(unreadTotal)}
+                </span>
+              ) : null}
+            </button>
+          </div>
+        </nav>
+      ) : null}
+
+      <MemberMenu
+        open={menuOpen}
+        onClose={closeMenu}
+        groups={groups}
+        me={me}
+        onLogout={handleLogout}
+      />
     </div>
   );
 }
