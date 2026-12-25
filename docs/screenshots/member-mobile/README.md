@@ -4,6 +4,9 @@ Chromium (Playwright) captures from the self-contained local stack, signed in as
 demo members. The call screenshots use Chromium's fake camera and microphone devices, so the
 remote video is Playwright's test pattern — not a real person or physical phone camera.
 
+Run the capture script below to write these five files into this folder. The binary images
+are not committed in this pass.
+
 | File                | Viewport | Screen                                                                      |
 | ------------------- | -------- | --------------------------------------------------------------------------- |
 | `home-390x844.webp` | 390×844  | Signed-in Home: one Start button and the two-item bottom bar                |
@@ -13,7 +16,7 @@ remote video is Playwright's test pattern — not a real person or physical phon
 | `call-844x390.webp` | 844×390  | Same call in phone landscape                                                |
 
 Captures are taken at device pixel ratio 2 with reduced motion enabled, then downscaled to
-1× WebP with `sharp` (already a root dev dependency) to keep the repository small.
+1× WebP with `sharp` (already a root dev dependency) to keep the files small.
 
 Regenerate on a machine where Playwright Chromium can launch:
 

@@ -43,9 +43,10 @@ in-app webviews that block camera/microphone access.
   phone width every secondary page lives in Menu. `e2e/mobile-flow.spec.ts` checks Home,
   Menu, the incoming and in-call screens, Next skip, and 320×568 and 844×390 viewports for
   sideways scroll, cut-off controls and touch-target size in Chromium with fake media.
-  Screenshots are in `docs/screenshots/member-mobile/` and can be regenerated with
-  `npx tsx e2e/screenshots-member-mobile.ts`. Native iOS Safari and Android Chrome still
-  need a real-device pass for permission prompts, safe-area insets and rotation.
+  The capture script `npx tsx e2e/screenshots-member-mobile.ts` writes Home, Menu and the
+  390×844, 320×568 and 844×390 call screenshots to `docs/screenshots/member-mobile/` (not
+  committed in this pass). Native iOS Safari and Android Chrome still need a real-device
+  pass for permission prompts, safe-area insets and rotation.
 
 ## Verification honesty
 
