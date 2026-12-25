@@ -77,7 +77,10 @@ async function shot(page: Page, name: string): Promise<void> {
   await settle(page);
   const png = await page.screenshot({ type: 'png', animations: 'disabled' });
   const width = page.viewportSize()?.width ?? PHONE.width;
-  await sharp(png).resize({ width }).webp({ quality: 92 }).toFile(join(OUT_DIR, `${name}.webp`));
+  await sharp(png)
+    .resize({ width })
+    .webp({ quality: 92 })
+    .toFile(join(OUT_DIR, `${name}.webp`));
   console.info(`[screenshots:member-mobile] ${name}.webp`);
 }
 
