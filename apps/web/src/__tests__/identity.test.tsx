@@ -83,6 +83,13 @@ const MIRA_PUBLIC_PROFILE = {
 };
 
 describe('authentication pages', () => {
+  it('skips the session probe when a guest has no session cookie', async () => {
+    const calls = mockFetch(() => undefined);
+    renderAt('/');
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(calls.some((call) => call.url.endsWith('/api/v1/me'))).toBe(false);
+  });
+
   it('redirects guests from a protected route to the login page', async () => {
     mockFetch((url) => (url.endsWith('/api/v1/me') ? UNAUTHENTICATED() : undefined));
     renderAt('/settings/account');

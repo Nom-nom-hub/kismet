@@ -1,0 +1,29 @@
+[Unit]
+Description=Kismet API and Socket.IO gateway
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+Requires=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+User=kismet
+Group=kismet
+WorkingDirectory=/opt/kismet
+EnvironmentFile=/etc/kismet/kismet.env
+ExecStart=/usr/bin/node /opt/kismet/dist/server.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+KillSignal=SIGTERM
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/kismet
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

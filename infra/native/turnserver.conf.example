@@ -1,0 +1,28 @@
+# coturn configuration for Kismet relay-only calls on a public host.
+# Copy to /etc/turnserver.conf (or pass with -c). Keep it root/turnserver readable only.
+# Fill realm, external-ip and static-auth-secret; the secret must match
+# TURN_STATIC_AUTH_SECRET in the Kismet API environment file.
+listening-port=3478
+# Optional TURN over TLS (for networks that block 3478). Needs a certificate for the realm host:
+# copy fullchain.pem/privkey.pem to /etc/turn-tls/ (readable by group turnserver), open 8443/tcp,
+# uncomment the three lines below and add turns:<host>:8443?transport=tcp to TURN_URLS.
+# tls-listening-port=8443
+# cert=/etc/turn-tls/fullchain.pem
+# pkey=/etc/turn-tls/privkey.pem
+min-port=49160
+max-port=49200
+use-auth-secret
+static-auth-secret=REPLACE_WITH_LONG_RANDOM_SECRET
+realm=REPLACE_WITH_KISMET_DOMAIN
+fingerprint
+no-cli
+no-tlsv1
+no-tlsv1_1
+# Public IP of the droplet (required when the host is behind NAT or has a 1:1 public IP).
+external-ip=REPLACE_WITH_PUBLIC_IP
+no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+log-file=stdout
