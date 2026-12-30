@@ -98,7 +98,7 @@ never runs a full monorepo build.
 9. TURN: copy `turnserver.conf.example` to `/etc/turnserver.conf`, fill the realm, public IP
    and the same secret as `TURN_STATIC_AUTH_SECRET`, then
    `chown root:turnserver /etc/turnserver.conf && chmod 640 /etc/turnserver.conf &&
-   systemctl restart coturn`. `TURN_URLS` should list the public IP or hostname on port 3478
+systemctl restart coturn`. `TURN_URLS` should list the public IP or hostname on port 3478
    over `udp` and `tcp`. If some clients sit on networks that block 3478, also enable TURN
    over TLS on 8443: copy the certificate for the TURN hostname to `/etc/turn-tls/` (owned by
    `root:turnserver`, mode 750 for the directory and 640 for the key), uncomment
