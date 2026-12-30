@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MeResponse } from '@kismet/shared';
-import { ApiError, apiRequest } from './api';
+import { ApiError, apiRequest, readCookie } from './api';
 
 export interface AuthState {
   me: MeResponse | null;
@@ -16,6 +16,9 @@ export interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 async function fetchMe(): Promise<MeResponse | null> {
+  // The readable CSRF cookie only exists while a session is active (the same hint HomeRoute
+  // uses). Skipping the probe for guests keeps public pages free of a noisy 401 in the console.
+  if (!readCookie('kismet_csrf')) return null;
   try {
     const data = await apiRequest<MeResponse>('/api/v1/me');
     if (!data || typeof data !== 'object' || !data.user || !data.profile) return null;

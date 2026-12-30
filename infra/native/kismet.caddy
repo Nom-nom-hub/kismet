@@ -1,0 +1,48 @@
+# Kismet site block for a host Caddy that already serves other sites.
+# Host Caddy owns 80/443 and automatic HTTPS; this block only adds the Kismet subdomain.
+# Static files: member app in /var/www/kismet/web and the admin console in
+# /var/www/kismet/web/admin (built with base /admin/). The API listens on 127.0.0.1:4000.
+# Replace kismet.kando.here with your own hostname if it differs.
+kismet.kando.here {
+	encode zstd gzip
+	root * /var/www/kismet/web
+
+	redir /admin /admin/ 308
+
+	@socketio path /socket.io/*
+	handle @socketio {
+		reverse_proxy 127.0.0.1:4000 {
+			transport http {
+				read_timeout 0
+			}
+		}
+	}
+
+	@api path /api/* /healthz /readyz
+	handle @api {
+		reverse_proxy 127.0.0.1:4000
+	}
+
+	@admin path /admin /admin/*
+	handle @admin {
+		try_files {path} /admin/index.html
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-site"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self' blob:"
+	}
+}
